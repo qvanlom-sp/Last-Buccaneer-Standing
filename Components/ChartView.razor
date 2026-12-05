@@ -1,87 +1,135 @@
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+@{
+    var current = Game.Here;
+    var routes = Sailing ? null : Game.GetRoutes();
+}
+
 <div class="dashboard">
     <section class="panel chart-panel" aria-labelledby="chart-heading">
         <div class="panel-heading">
-            <div><h2 id="chart-heading">The open ocean</h2><p>Select an outlined tile to spend one move and reveal nearby waters.</p></div>
+            <div><h2 id="chart-heading">Caribbean sea chart</h2><p>Scroll to zoom, drag to pan, and hover over a highlighted square to preview its route.</p></div>
             <div class="moves"><strong>@Game.MovesLeft / @Game.DailyMoves</strong><span>moves left</span></div>
         </div>
-        <div class="chart-scroll">
-            <svg class="chart" viewBox="0 0 900 422" aria-label="Isometric sea chart">
-                <defs>
-                    <pattern id="chart-grid" width="30" height="30" patternUnits="userSpaceOnUse">
-                        <path d="M 30 0 H 0 V 30" fill="none" stroke="#1c424b" stroke-opacity=".45" />
-                    </pattern>
-                </defs>
-                <rect width="900" height="422" fill="url(#chart-grid)" />
-                <g class="compass" transform="translate(68 74)" aria-hidden="true">
-                    <circle r="24" fill="none" stroke="currentColor" stroke-opacity=".35" />
-                    <path d="M0 -31 5 -5 31 0 5 5 0 31 -5 5 -31 0 -5 -5Z" fill="none" stroke="currentColor" />
-                    <path d="M0 -31 5 -5 0 0 -5 -5Z" fill="currentColor" />
-                    <text y="-39" text-anchor="middle">N</text>
-                </g>
-                @foreach (var tile in Game.Chart.Tiles.OrderBy(tile => tile.Row + tile.Column))
+        <div class="chart-scroll caribbean-chart" @ref="chartHost">
+            <svg class="chart" viewBox="0 0 @SeaChart.Width @SeaChart.Height" role="group" tabindex="0" aria-label="Caribbean sailing chart">
+                <ChartTerrain Clip="sailing-outline" Game="Game">
+                    @foreach (var id in Game.Chart.WaterTiles)
+                    {
+                        var tile = Game.Chart.Tiles[id];
+                        var explored = Game.IsCharted(id);
+                        var cost = routes?.CostTo(id) ?? 0;
+                        var reachable = cost > 0;
+                        var known = explored || Game.IsOwnedIsland(id) || Game.IsInRevolt(id);
+                        var location = known ? Game.TileAt(id).Encounter.Name : "Uncharted water";
+                        var region = SeaChart.Regions[tile.Region];
+                        var place = $"{location}, {region.Name}" + (Game.PaysHalfTax(id) ? " · Half tax income" : "");
+                        var label = $"Sail to {place} · {cost} {(cost == 1 ? "move" : "moves")} ({tile.Column + 1}, {tile.Row + 1})";
+                        var keyboardStop = reachable && (SeaChart.Distance(id, current.Id) == 1 ||
+                            known && Game.TileAt(id).Encounter.Kind != EncounterKind.Water);
+                        <rect @key="id" id="@($"chart-tile-{id}")" x="@(tile.X - SeaChart.Cell / 2)" y="@(tile.Y - SeaChart.Cell / 2)"
+                              width="@SeaChart.Cell" height="@SeaChart.Cell"
+                              data-tile="@id" data-from="@(reachable ? routes!.PreviousTile(id) : null)"
+                              data-cost="@(reachable ? cost : null)"
+                              class="tile-cell @(explored ? "charted" : null) @(reachable ? "reachable" : null)"
+                              style="--region:@region.Color" role="@(reachable ? "button" : null)"
+                              tabindex="@(keyboardStop ? 0 : null)" aria-label="@(reachable ? label : null)"
+                              @onclick="() => Select(id, reachable)" @onkeydown="args => KeySelect(args, id, reachable)">
+                            @if (known && location != SeaChart.Water.Name)
+                            {
+                                <title>@place</title>
+                            }
+                        </rect>
+                    }
+                </ChartTerrain>
+                <polyline class="chart-route" aria-hidden="true" />
+                @foreach (var id in Game.Chart.WaterTiles)
                 {
-                    var revealed = Game.Save.Revealed.Contains(tile.Id);
-                    var reachable = Game.CanSail(tile.Id);
-                    var here = tile.Id == Game.Save.Position;
-                    var cleared = Game.Save.Cleared.Contains(tile.Id);
-                    var region = SeaChart.Regions[tile.Region];
-                    var label = $"{tile.Encounter.Name}, {region.Name}";
-                    <g @key="tile.Id" transform="translate(@tile.X @tile.Y)" class="@TileClass(revealed, reachable, here)"
-                       style="--region:@region.Color" role="@(reachable ? "button" : null)" tabindex="@(reachable ? 0 : null)"
-                       aria-label="@(reachable ? $"Sail to {label}" : null)" aria-hidden="@(!reachable ? "true" : null)"
-                       @onclick="() => Select(tile.Id, reachable)" @onkeydown="args => KeySelect(args, tile.Id, reachable)">
-                        @if (revealed)
+                    var controlled = Game.IsOwnedIsland(id);
+                    var revolt = Game.IsInRevolt(id);
+                    if (!controlled && !revolt && !Game.IsCharted(id)) continue;
+                    var tile = Game.TileAt(id);
+                    if (tile.Encounter.Kind == EncounterKind.Water) continue;
+                    var halfTax = Game.PaysHalfTax(id);
+                    var payment = controlled ? Game.GetIslandLedger(id)?.LastPayment : null;
+                    var label = tile.Encounter.Name + (revolt ? " · In revolt" : halfTax ? " · Half income while the overlord is active" : "");
+                    <g @key="id" transform="translate(@tile.X @tile.Y)" class="chart-site">
+                        <title>@label</title>
+                        @if (revolt)
                         {
-                            <title>@label</title>
+                            <g class="map-marker revolt-marker"><path d="M0 -8 8 7h-16z" /><path class="revolt-mark" d="M0 -3v4m0 2v1" /></g>
                         }
-                        <path class="tile-shape" d="M0 -23 49 0 0 23 -49 0Z"/>
-                        @if (!revealed)
+                        else if (tile.Encounter.Kind == EncounterKind.Fort)
                         {
-                            <path class="fog-mark" d="M-13 -2h21m-13 5h19" />
-                        }
-                        else if (tile.Encounter.Kind == EncounterKind.Water)
-                        {
-                            <path class="wave-mark" d="M-13 3q4 4 8 0 4 4 8 0m-2 -6q4 4 8 0 4 4 8 0" />
+                            <g class="map-marker island-marker @(controlled ? "controlled" : null) @(halfTax ? "half-tax" : null)">
+                                <circle r="7" />
+                                <path d="M-5 4q5-4 10 0-5 2-10 0zM0 3q0-4 1-6m0 0q-3-2-5 0m5 0q1-3 3-3m-3 3q3-1 4 1" />
+                            </g>
                         }
                         else
                         {
-                            <g class="map-marker @(cleared ? "cleared" : tile.Encounter.Kind.ToString().ToLowerInvariant())">
-                                <circle r="12" /><text y="4" text-anchor="middle">@Symbol(tile.Encounter.Kind, cleared)</text>
+                            <g class="map-marker @tile.Encounter.Kind.ToString().ToLowerInvariant()">
+                                <circle r="7" /><text y="4" text-anchor="middle">@Symbol(tile.Encounter.Kind)</text>
                             </g>
                         }
-                        @if (here)
+                        @if (payment is not null || halfTax)
                         {
-                            <g class="player-marker">
-                                <path d="M0 -24 14 -18 10 -6 0 1 -10 -6 -14 -18Z" />
-                                <text y="-11" text-anchor="middle">▲</text>
+                            <g class="map-payment" transform="translate(0 -16)">
+                                <rect x="-15" y="-6" width="30" height="12" rx="5" />
+                                <text y="3" text-anchor="middle">@(payment is { } amount ? $"+{amount}" : "")@(halfTax ? " ½" : "")</text>
                             </g>
                         }
                     </g>
                 }
+                <g class="player-marker sailing-marker" data-position="@current.Id"
+                   style="transform:translate(@(current.X)px,@(current.Y - (current.Encounter.Kind == EncounterKind.Fort ? 8 : 0))px)" aria-hidden="true">
+                    <path d="M0 -9 7 6 0 3 -7 6Z" />
+                </g>
             </svg>
+            <div class="chart-camera-controls" role="group" aria-label="Chart camera">
+                <button type="button" data-camera="zoom-in" aria-label="Zoom in">+</button>
+                <button type="button" data-camera="zoom-out" aria-label="Zoom out">−</button>
+                <button type="button" data-camera="center" aria-label="Center on ship">⌖</button>
+            </div>
+            <output class="chart-route-cost" hidden></output>
+            <button type="button" class="map-overview" data-camera="world" aria-label="Fit world map">
+                <svg viewBox="0 0 @SeaChart.Width @SeaChart.Height" aria-hidden="true">
+                    <ChartTerrain Clip="minimap-outline" Game="Game" />
+                    <rect class="minimap-viewport" />
+                    <circle cx="@current.X" cy="@current.Y" r="15" fill="var(--gold)" />
+                </svg>
+                <span>World map</span>
+            </button>
         </div>
         <div class="chart-key">
             <span><b class="gold">▲</b> Your ship</span><span><b class="teal">◆</b> Merchant</span>
-            <span><b class="coral">✦</b> Rival</span><span><b>▣</b> Fort or base</span><span><b class="coral">♛</b> Overlord</span>
+            <span><b class="coral">✦</b> Pirate crew</span><span><b class="coral">♛</b> Overlord</span>
+            <span><svg class="island-key" viewBox="-13 -13 26 26" aria-hidden="true"><path d="M-9 6q9 -7 18 0-9 4-18 0zM0 3q0-5 2-8M2-5q-4-4-8-1m8 1q1-5 5-5m-5 5q5-2 7 2" /></svg> Port</span>
+            <span><b class="coral">⚠</b> Revolt</span><span><b class="gold">½</b> Overlord takes half the taxes</span>
         </div>
     </section>
 
     <aside class="chart-side">
         <section class="panel side-panel">
             <p class="eyebrow">Current position</p>
-            <h2>@Game.Here.Encounter.Name</h2>
-            <p>@SeaChart.Regions[Game.Here.Region].Name</p>
-            @if (Game.IsThreat(Game.Here))
+            <h2>@current.Encounter.Name</h2>
+            <p>@SeaChart.Regions[current.Region].Name</p>
+            @if (Game.IsThreat(current))
             {
-                <p class="encounter-detail">@EncounterHint(Game.Here.Encounter)</p>
-                <button class="button primary" disabled="@(!Game.HasMannedCannon)" @onclick="Engage">@(Game.Here.Encounter.Kind == EncounterKind.Merchant ? "Raid merchant" : "Engage in battle")</button>
+                <p class="encounter-detail">@EncounterHint(current.Encounter)</p>
+                <button class="button primary" disabled="@(Sailing || !Game.HasMannedCannon)" @onclick="Engage">@EngageLabel</button>
                 @if (!Game.HasMannedCannon) { <p>Fit a cannon and assign a gunner at the outfitter first.</p> }
             }
             else
             {
-                <p class="encounter-detail">Basecamp · @Game.Chart.Tiles[Game.Save.BaseCamp].Encounter.Name</p>
+                <p class="encounter-detail">@(Game.Save.BaseCamp == Game.Chart.OffshoreHome ? "Regrouping point · Offshore from Nassau" : $"Basecamp · {Game.Chart.Tiles[Game.Save.BaseCamp].Encounter.Name}")</p>
             }
-            <button class="button" @onclick="NextDay">End day</button>
+            @if (Game.PaysHalfTax(current.Id))
+            {
+                <p class="gold">½ income while the regional overlord is active.</p>
+            }
+            <button class="button" disabled="@Sailing" @onclick="NextDay">End day</button>
         </section>
 
         <section class="panel side-panel">
@@ -90,11 +138,12 @@
                 @for (var index = 0; index < SeaChart.Regions.Length; index++)
                 {
                     var region = SeaChart.Regions[index];
-                    var controlled = Game.Controls(index);
-                    <li><span><i style="background:@region.Color"></i>@region.Name</span><small>@(controlled ? "Conquered" : "Hostile")</small></li>
+                    var capital = Game.Chart.Tiles[Game.Chart.Capitals[index]].Encounter.Name;
+                    var control = Game.ControlOf(index);
+                    <li title="@capital"><span><i class="zone-key @control.ToString().ToLowerInvariant()"></i>@region.Name</span><small>@ControlLabel(control)</small></li>
                 }
             </ul>
-            <p>Defeat each regional overlord to raise your flag.</p>
+            <p>Capture an overlord’s seat to draw their ship into pursuit.</p>
         </section>
         @if (Game.Save.Report is { } report)
         {
@@ -105,27 +154,61 @@
 
 @code {
     [Parameter, EditorRequired] public Campaign Game { get; set; } = default!;
+    [Parameter] public bool Sailing { get; set; }
     [Parameter] public EventCallback<int> Sail { get; set; }
     [Parameter] public EventCallback NextDay { get; set; }
     [Parameter] public EventCallback Engage { get; set; }
 
-    private Task Select(int id, bool reachable) => reachable ? Sail.InvokeAsync(id) : Task.CompletedTask;
+    private ElementReference chartHost;
+    private IJSObjectReference? module;
+    private IJSObjectReference? camera;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        module = await JS.InvokeAsync<IJSObjectReference>("import", "./chart.js");
+        camera = await module.InvokeAsync<IJSObjectReference>("connect", chartHost);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (camera is not null)
+        {
+            await camera.InvokeVoidAsync("dispose");
+            await camera.DisposeAsync();
+        }
+        if (module is not null) await module.DisposeAsync();
+    }
+
+    private static string ControlLabel(ZoneControl control) => control switch
+    {
+        ZoneControl.Claimed => "Claimed",
+        ZoneControl.Overlord => "Overlord",
+        ZoneControl.Shared => "Shared",
+        _ => "Unclaimed"
+    };
+    private Task Select(int id, bool reachable) => reachable && !Sailing ? Sail.InvokeAsync(id) : Task.CompletedTask;
     private Task KeySelect(KeyboardEventArgs args, int id, bool reachable) =>
-        args.Key == "Enter" ? Select(id, reachable) : Task.CompletedTask;
-    private static string TileClass(bool revealed, bool reachable, bool here) =>
-        $"tile {(revealed ? "revealed" : "fog")} {(reachable ? "reachable" : "")} {(here ? "here" : "")}";
-    private static string Symbol(EncounterKind kind, bool cleared) => cleared ? "✓" : kind switch
+        args.Key is "Enter" or " " ? Select(id, reachable) : Task.CompletedTask;
+    private string EngageLabel => Game.Here.Encounter.Kind switch
+    {
+        EncounterKind.Merchant => "Raid merchant",
+        EncounterKind.Fort when Game.IsInRevolt(Game.Here.Id) => "Reclaim port",
+        _ => "Engage in battle"
+    };
+    private static string Symbol(EncounterKind kind) => kind switch
     {
         EncounterKind.Merchant => "◆",
         EncounterKind.Overlord => "♛",
-        EncounterKind.Pirate => "✦",
-        _ => "▣"
+        _ => "✦"
     };
     private static string EncounterHint(Encounter encounter) => encounter.Kind switch
     {
         EncounterKind.Merchant => "Lightly guarded cargo. Break the chests before the raid ends.",
+        EncounterKind.Fort when encounter.RevoltLevel > 0 => $"Revolt {encounter.RevoltLevel}. Defeat the reinforced batteries to restore taxes.",
         EncounterKind.Fort => $"Land batteries guard a new basecamp. Victory pays {encounter.Reward} doubloons.",
         EncounterKind.Overlord => $"Win to conquer this region and claim {encounter.Reward} doubloons.",
-        _ => $"A rival broadside stands between you and {encounter.Reward} doubloons."
+        EncounterKind.Pirate when encounter.RebelIslandId.HasValue => $"A rebel crew from a port in revolt. Bounty {encounter.Reward} doubloons.",
+        _ => $"Bounty {encounter.Reward} doubloons."
     };
 }

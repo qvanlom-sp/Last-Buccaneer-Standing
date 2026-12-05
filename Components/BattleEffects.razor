@@ -1,0 +1,112 @@
+<defs>
+    <image id="effect-muzzle" href="art/effects/muzzle-flash.png" x="-3" y="-14" width="40" height="28"
+           preserveAspectRatio="none" />
+    <image id="effect-smoke" href="art/effects/powder-smoke.png" x="-3" y="-17" width="53" height="34"
+           preserveAspectRatio="none" />
+    <image id="effect-splash" href="art/effects/water-splash.png" x="-18" y="-27" width="36" height="35" />
+    <image id="effect-explosion" href="art/effects/magazine-explosion.png" x="-48" y="-48" width="96" height="96" />
+    <radialGradient id="effect-blast-glow">
+        <stop stop-color="#fff2bb" stop-opacity=".86" />
+        <stop offset="55%" stop-color="#ff963f" stop-opacity=".46" />
+        <stop offset="100%" stop-color="#f04c22" stop-opacity="0" />
+    </radialGradient>
+</defs>
+<g class="battle-effects" aria-hidden="true">
+    @if (Fight.Hazard is { } hazard)
+    {
+        @foreach (var warning in hazard.Warnings)
+        {
+            if (warning.Resolved) continue;
+            <g @key="warning" class="hazard-warning @ClassName(hazard.Kind)" transform="@Position(Fight.Player.RailX, warning.Y)">
+                <rect x="-72" y="@Number(-warning.Radius)" width="144" height="@Number(warning.Radius * 2)" rx="7" />
+                @if (hazard.Kind == HazardKind.Barrels)
+                {
+                    var barrelX = Math.Max(0, warning.StrikeAt - Fight.Time) * 170;
+                    <g transform="@Position(barrelX, 0)" class="hazard-barrel">
+                        <rect x="-10" y="-14" width="20" height="28" rx="5" />
+                        <path d="M-10 -7h20m-20 14h20" />
+                    </g>
+                }
+                else if (hazard.Kind == HazardKind.Kraken)
+                {
+                    <path d="M-20 12q23 7 16-12t16-15q-9 5-6 12t-5 16z" />
+                }
+                else
+                {
+                    <path d="M3 -17-9 2h8l-3 14L10 -4H2z" />
+                }
+            </g>
+        }
+        @if (hazard.PoisonY is { } poisonY)
+        {
+            <g class="poison-ball" transform="@Position(hazard.PoisonX, poisonY)">
+                <image href="art/effects/poison-cloud.png" x="2" y="-16" width="48" height="32"
+                       preserveAspectRatio="none" />
+                <circle r="10" />
+            </g>
+        }
+        @if (hazard.Kind == HazardKind.Skeletons)
+        {
+            <circle class="skeleton-wake" cx="650" cy="85" r="26" />
+            <circle class="skeleton-wake" cx="705" cy="335" r="26" />
+        }
+    }
+    @if (Fight.Poisoned)
+    {
+        <image class="lingering-poison" href="art/effects/poison-cloud.png"
+               x="@Number(Fight.Player.CenterX - 34)" y="@Number(Fight.Player.Y - Fight.Player.Radius)"
+               width="68" height="@Number(Fight.Player.Radius * 2)" preserveAspectRatio="none" />
+    }
+    @foreach (var effect in Fight.Effects)
+    {
+        <g @key="effect.Id" class="impact @ClassName(effect.Kind)" transform="@EffectPosition(effect)">
+            @switch (effect.Kind)
+            {
+                case EffectKind.Muzzle:
+                    <use class="effect-sprite muzzle-smoke" href="#effect-smoke" />
+                    <use class="effect-sprite muzzle-flash" href="#effect-muzzle" />
+                    break;
+                case EffectKind.Splash:
+                case EffectKind.Skeletons:
+                    <use class="effect-sprite splash-sprite" href="#effect-splash" />
+                    break;
+                case EffectKind.Ship:
+                case EffectKind.Barrels:
+                    <circle class="effect-sprite blast-glow" r="51" fill="url(#effect-blast-glow)" />
+                    @if (effect.Kind == EffectKind.Ship)
+                    {
+                        <g transform="rotate(-90)">
+                            <use class="effect-sprite blast-smoke" href="#effect-smoke" />
+                        </g>
+                    }
+                    <use class="effect-sprite explosion-sprite" href="#effect-explosion" />
+                    break;
+                case EffectKind.Lightning:
+                    <image class="effect-sprite lightning-bolt" href="art/effects/lightning.png"
+                           x="-38" y="-132" width="76" height="139" />
+                    break;
+                case EffectKind.Kraken:
+                    <image class="effect-sprite kraken-tentacle" href="art/effects/kraken-tentacle.png"
+                           x="-29" y="-65" width="58" height="85" />
+                    break;
+                case EffectKind.Poison:
+                    <image class="effect-sprite poison-burst" href="art/effects/poison-cloud.png"
+                           x="-30" y="-32" width="60" height="60" />
+                    break;
+                default:
+                    <image class="effect-sprite splinter-impact" href="art/effects/splinter-impact.png"
+                           x="-25" y="-25" width="50" height="50" />
+                    break;
+            }
+        </g>
+    }
+</g>
+
+@code {
+    [Parameter, EditorRequired] public Battle Fight { get; set; } = default!;
+    private static string Number(float value) => FormattableString.Invariant($"{value:0.##}");
+    private static string Position(float x, float y) => FormattableString.Invariant($"translate({x:0.##} {y:0.##})");
+    private static string EffectPosition(BattleEffect effect) =>
+        FormattableString.Invariant($"{Position(effect.X, effect.Y)} scale({effect.Scale * effect.Direction:0.##} {effect.Scale:0.##})");
+    private static string ClassName<T>(T kind) where T : Enum => kind.ToString().ToLowerInvariant();
+}

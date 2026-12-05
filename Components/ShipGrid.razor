@@ -2,6 +2,18 @@
 @implements IAsyncDisposable
 
 <svg @ref="grid" class="ship-grid" viewBox="@(Game.Ship.Decks == 1 ? "0 73 540 220" : "0 0 540 356")" aria-label="Isometric ship grid">
+    <defs>
+        <pattern id="outfitter-planks" width="25" height="25" patternUnits="userSpaceOnUse"
+                 patternTransform="matrix(1 .52 -1 .52 0 -13)">
+            <image href="art/surfaces/deck-planks.jpg" width="25" height="25" />
+        </pattern>
+        <linearGradient id="outfitter-plank-edge" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#56341f" />
+            <stop offset="50%" stop-color="#38241b" />
+            <stop offset="50%" stop-color="#67422a" />
+            <stop offset="100%" stop-color="#815531" />
+        </linearGradient>
+    </defs>
     <path class="ship-grid-water" d="M25 262h75m10 21h44m225 -23h72m-19 20h88m-95 -191h66M36 89h63" />
     <path class="side-leader starboard" d="@SideLeader(Game.Ship.Columns - 1, 73)" />
     <path class="side-leader" d="@SideLeader(0, 467)" />
@@ -26,13 +38,14 @@
                        @onclick="() => Choose(cell, active)" @onkeydown="args => KeySelect(args, cell, active)">
                         <title>@label</title>
                         <path class="grid-side" d="M-25 0 0 13 25 0v8L0 21-25 8Z" />
+                        <path class="grid-plank-edge" d="M-24 4 0 17 24 4" />
                         <path class="grid-top" d="M0 -13 25 0 0 13-25 0Z" />
                         @if (mount is not null)
                         {
-                            <g transform="translate(-13 -14)" class="grid-equipment">
-                                <EquipmentIcon Cannon="mount.Cannon" Barricade="mount.Barricade" Size="26" />
+                            <g transform="translate(-14 -16)" class="grid-equipment">
+                                <EquipmentIcon Cannon="mount.Cannon" Barricade="mount.Barricade" Size="28" />
                             </g>
-                            @if (mount.GunnerId.HasValue) { <circle class="grid-gunner" cx="-9" cy="-6" r="3" /> }
+                            @if (mount.GunnerId.HasValue) { <circle class="grid-gunner" cx="-13" cy="1" r="3" /> }
                         }
                     </g>
                 }

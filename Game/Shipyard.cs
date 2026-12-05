@@ -47,10 +47,10 @@ public static class Shipyard
 
     private static readonly ShipSpec[] Ships =
     [
-        new(ShipKind.Sloop, "The Cutlass", "Sloop", 2, 3, 1, 130, 190, 7, 0),
-        new(ShipKind.Brigantine, "The Brazen Wake", "Brigantine", 2, 4, 2, 180, 165, 6, 175),
-        new(ShipKind.Frigate, "The Gilded Tempest", "Frigate", 3, 5, 2, 240, 145, 5, 315),
-        new(ShipKind.Galleon, "The Widow's Due", "Galleon", 3, 6, 3, 330, 122, 4, 465)
+        new(ShipKind.Sloop, "The Cutlass", "Sloop", 2, 3, 1, 130, 190, 16, 0),
+        new(ShipKind.Brigantine, "The Brazen Wake", "Brigantine", 2, 4, 2, 180, 165, 14, 175),
+        new(ShipKind.Frigate, "The Gilded Tempest", "Frigate", 3, 5, 2, 240, 145, 12, 315),
+        new(ShipKind.Galleon, "The Widow's Due", "Galleon", 3, 6, 3, 330, 122, 10, 465)
     ];
 
     private static readonly PirateCard[] Starters =
@@ -95,5 +95,5 @@ public static class Shipyard
     public static ShipSpec GetShip(ShipKind kind) => Ships[(int)kind];
     public static PirateCard GetPirate(int id) => Pirates[id];
     public static BasecampMarket GetMarket(SeaTile port) =>
-        Markets[port.Encounter.Kind == EncounterKind.Base ? 0 : port.Region + 1];
+        Markets[port.Region];
 }

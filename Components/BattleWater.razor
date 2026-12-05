@@ -1,0 +1,34 @@
+<defs>
+    <pattern id="battle-sea-current" width="900" height="840" patternUnits="userSpaceOnUse">
+        <image id="battle-sea-tile" href="art/surfaces/battle-ocean.jpg" width="900" height="420"
+               preserveAspectRatio="xMidYMid slice" />
+        <use href="#battle-sea-tile" transform="translate(0 840) scale(1 -1)" />
+    </pattern>
+    <radialGradient id="battle-sea-shade" cx="50%" cy="46%" r="70%">
+        <stop offset="0%" stop-color="#071923" stop-opacity=".07" />
+        <stop offset="100%" stop-color="#061721" stop-opacity=".55" />
+    </radialGradient>
+    <linearGradient id="siege-shallows">
+        <stop offset="64%" stop-color="#489d93" stop-opacity="0" />
+        <stop offset="93%" stop-color="#7bb6a1" stop-opacity=".44" />
+    </linearGradient>
+</defs>
+<g class="battle-water" aria-hidden="true">
+    @if (Coastal)
+    {
+        <image class="coastal-water" href="art/surfaces/battle-ocean.jpg"
+               x="-14" y="-10" width="928" height="440" preserveAspectRatio="xMidYMid slice" />
+        <rect width="900" height="420" fill="url(#siege-shallows)" />
+        <image href="art/surfaces/siege-coast.png" x="664" y="-14" width="310" height="448"
+               preserveAspectRatio="none" />
+    }
+    else
+    {
+        <rect class="battle-ocean-texture" y="-840" width="900" height="1260" fill="url(#battle-sea-current)" />
+        <rect width="900" height="420" fill="url(#battle-sea-shade)" />
+    }
+</g>
+
+@code {
+    [Parameter] public bool Coastal { get; set; }
+}

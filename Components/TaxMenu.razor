@@ -1,0 +1,45 @@
+<section class="panel side-panel tax-menu" aria-labelledby="tax-heading">
+    <h2 id="tax-heading">Island taxes</h2>
+    <p>Ports in revolt stop paying until you reclaim them in battle.</p>
+
+    @foreach (var island in Game.TaxIslands.OrderBy(tile => tile.Region))
+    {
+        var rate = Game.GetTaxRate(island.Id);
+        var risk = Game.RevoltChance(island.Id);
+        <div class="tax-policy" @key="island.Id">
+            <div class="tax-policy-heading">
+                <label for="@($"tax-rate-{island.Id}")">@island.Encounter.Name <strong class="gold">@rate%</strong></label>
+                @if (Game.IsInRevolt(island.Id))
+                {
+                    <span class="coral">In revolt</span>
+                }
+                else
+                {
+                    <span id="@($"tax-risk-{island.Id}")">Estimated daily revolt chance <strong>@risk%</strong></span>
+                }
+            </div>
+            @if (Game.PaysHalfTax(island.Id))
+            {
+                <span class="gold">½ income · regional overlord active</span>
+            }
+            <input id="@($"tax-rate-{island.Id}")" type="range" min="0" max="@IslandTaxes.MaximumRate" step="1"
+                   value="@rate" aria-label="@($"{island.Encounter.Name} tax rate")"
+                   aria-valuetext="@($"{rate}%")" aria-describedby="@(Game.IsInRevolt(island.Id) ? null : $"tax-risk-{island.Id}")"
+                   @onchange="args => ChangeRate(island.Id, args)" />
+        </div>
+    }
+
+    @if (!Game.TaxIslands.Any())
+    {
+        <p>Win an island battle to set its tax rate.</p>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Campaign Game { get; set; } = default!;
+    [Parameter] public EventCallback<(int IslandId, int Rate)> SetRate { get; set; }
+
+    private Task ChangeRate(int islandId, ChangeEventArgs args) => int.TryParse(args.Value?.ToString(), out var rate)
+        ? SetRate.InvokeAsync((islandId, rate))
+        : Task.CompletedTask;
+}

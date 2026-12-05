@@ -16,8 +16,10 @@ public sealed class CampaignSave
     public int? Moves { get; set; }
     public int SailedToday { get; set; }
     public int Gold { get; set; } = 145;
-    public int Position { get; set; } = SeaChart.Home;
-    public int BaseCamp { get; set; } = SeaChart.Home;
+    public int Position { get; set; } = -1;
+    public int BaseCamp { get; set; } = -1;
+    public Dictionary<int, int> BossPositions { get; set; } = [];
+    public int? IncomingAttack { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CannonKind?[]? Layout { get; set; }
     public Loadout? Loadout { get; set; }
@@ -25,6 +27,10 @@ public sealed class CampaignSave
     public int[] Upgrades { get; set; } = [0, 0, 0, 0];
     public HashSet<int> Revealed { get; set; } = [];
     public HashSet<int> Cleared { get; set; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? TaxRate { get; set; }
+    public Dictionary<int, IslandLedger> IslandLedgers { get; set; } = [];
+    public Dictionary<int, Encounter>? SailingShips { get; set; }
     public BattleReport? Report { get; set; }
 }
 
@@ -33,7 +39,7 @@ internal partial class SaveJson : JsonSerializerContext;
 
 public sealed record BattleReport(string Title, string Detail);
 
-public sealed class Campaign
+public sealed partial class Campaign
 {
     public const int MaxUpgrade = 3;
     public static readonly CannonSpec[] Cannons =
@@ -53,22 +59,39 @@ public sealed class Campaign
     {
         Save = save ?? new();
         Chart = new(Save.Seed);
+        if (Save.Position < 0)
+        {
+            Save.Position = Save.BaseCamp = Chart.Home;
+            Save.Cleared.Add(Chart.Home);
+        }
         Save.Loadout ??= MigrateLoadout();
-        Reveal();
+        InitializeFleet();
+        RemoveRetiredPorts();
+        MigrateTaxRates();
+        if (Save.Revealed.Count == 0) Reveal();
     }
 
     public CampaignSave Save { get; }
     public SeaChart Chart { get; }
-    public SeaTile Here => Chart.Tiles[Save.Position];
+    public SeaTile Here => TileAt(Save.Position);
     public Loadout Loadout => Save.Loadout!;
     public ShipSpec Ship => Shipyard.GetShip(Loadout.Ship);
-    public bool AtBasecamp => Here.Encounter.Kind == EncounterKind.Base ||
-        Here.Encounter.Kind == EncounterKind.Fort && Save.Cleared.Contains(Here.Id);
+    public bool AtBasecamp => IsBasecamp(Chart.Tiles[Save.Position]);
     public BasecampMarket? Market => AtBasecamp ? Shipyard.GetMarket(Here) : null;
-    public bool IsThreat(SeaTile tile) => tile.Encounter.Kind >= EncounterKind.Merchant && !Save.Cleared.Contains(tile.Id);
-    public bool Controls(int region) => Save.Cleared.Any(id =>
-        Chart.Tiles[id].Region == region && Chart.Tiles[id].Encounter.Kind == EncounterKind.Overlord);
-    public int Conquered => Enumerable.Range(0, SeaChart.Regions.Length).Count(Controls);
+    public bool IsThreat(SeaTile tile) =>
+        tile.Encounter.Kind is EncounterKind.Merchant or EncounterKind.Pirate or EncounterKind.Overlord ||
+        tile.Encounter.Kind == EncounterKind.Fort && !IsOwnedIsland(tile.Id);
+    public SeaTile BattleTarget => Save.IncomingAttack is { } id ? TileAt(id) : Here;
+    public bool HasActiveOverlord(int region) => region != 0 && !Save.Cleared.Contains(Chart.Bosses[region]);
+    public ZoneControl ControlOf(int region) => (IsOwnedIsland(Chart.Capitals[region]), HasActiveOverlord(region)) switch
+    {
+        (true, true) => ZoneControl.Shared,
+        (true, false) => ZoneControl.Claimed,
+        (false, true) => ZoneControl.Overlord,
+        _ => ZoneControl.Unclaimed
+    };
+    public int Conquered => Enumerable.Range(0, SeaChart.Regions.Length).Count(region => ControlOf(region) == ZoneControl.Claimed);
+    public bool IsCharted(int id) => Save.Revealed.Contains(id) || ControlOf(Chart.Tiles[id].Region) == ZoneControl.Claimed;
     public int Hull => (int)Math.Round(Ship.Hull * (1 + .18 * Level(UpgradeKind.Hull)));
     private double SpeedScale => 1 + .12 * Level(UpgradeKind.Rigging);
     public int Speed => (int)Math.Round(Ship.Speed * SpeedScale);
@@ -82,23 +105,27 @@ public sealed class Campaign
     public bool HasMannedCannon => MannedCannons > 0;
     public DeckMount? MountAt(DeckPosition position) => Loadout.Mounts.Find(mount => mount.Position == position);
 
-    public bool CanSail(int destination) => MovesLeft > 0 && Chart.Neighbors(Save.Position).Contains(destination);
-
-    public bool Sail(int destination)
+    public bool SailStep(int destination)
     {
-        if (!CanSail(destination)) return false;
+        if (MovesLeft == 0 || Save.IncomingAttack.HasValue ||
+            !Chart.Neighbors(Save.Position).Contains(destination)) return false;
         Save.Position = destination;
         Save.SailedToday++;
         Save.Report = null;
         Reveal();
         if (AtBasecamp) Save.BaseCamp = destination;
+        ReactToPlayer();
         return true;
     }
 
     public void NextDay()
     {
+        if (Save.IncomingAttack.HasValue) return;
         Save.Day++;
         Save.SailedToday = 0;
+        var underway = Ships.OrderBy(ship => ship.Key).ToArray();
+        CollectTaxes();
+        AdvanceFleet(underway);
     }
 
     public bool Buy(CannonKind cannon)
@@ -195,7 +222,9 @@ public sealed class Campaign
 
     public void Resolve(Battle battle)
     {
-        if (battle.Result == BattleResult.InProgress || battle.Encounter != Here.Encounter) return;
+        var targetTile = BattleTarget;
+        if (battle.Result == BattleResult.InProgress || battle.Encounter != targetTile.Encounter) return;
+        Save.IncomingAttack = null;
 
         if (battle.Result == BattleResult.Defeat)
         {
@@ -203,29 +232,40 @@ public sealed class Campaign
             // Merchant loot already recovered stays aboard, even if the raid ends in defeat.
             Save.Gold += battle.Loot - loss;
             Save.Position = Save.BaseCamp;
+            Reveal();
             Save.Report = new("Driven back to port",
-                $"Lost {loss} doubloons and returned to {Here.Encounter.Name}."
+                $"Lost {loss} doubloons and regrouped {(AtBasecamp ? $"at {Here.Encounter.Name}" : "off Nassau")}."
                 + (battle.Loot > 0 ? $" Recovered {battle.Loot} from the merchant." : ""));
             return;
         }
 
-        var target = Here.Encounter;
+        var target = targetTile.Encounter;
         Save.Gold += target.Reward + battle.Loot;
-        Save.Cleared.Add(Here.Id);
-        if (target.Kind == EncounterKind.Fort) Save.BaseCamp = Here.Id;
+        if (IsMobileShip(target.Kind)) Ships.Remove(targetTile.Id);
+        else if (target.Kind == EncounterKind.Overlord)
+        {
+            Save.Cleared.Add(Chart.Bosses[targetTile.Region]);
+            Save.BossPositions.Remove(targetTile.Region);
+        }
+        else Save.Cleared.Add(targetTile.Id);
+        if (target.Kind == EncounterKind.Fort) Save.BaseCamp = targetTile.Id;
         Save.Report = target.Kind switch
         {
             EncounterKind.Merchant => new("Raid complete", $"Recovered {battle.Loot} doubloons from {target.Name}."),
+            EncounterKind.Fort when target.RevoltLevel > 0 => new("Island reclaimed", $"+{target.Reward} doubloons. {target.Name} can pay taxes again tomorrow."),
             EncounterKind.Fort => new("Island captured", $"+{target.Reward} doubloons. {target.Name} is your new basecamp."),
-            EncounterKind.Overlord => new("Region conquered", $"{SeaChart.Regions[Here.Region].Name} flies your flag. +{target.Reward} doubloons."),
+            EncounterKind.Overlord when ControlOf(targetTile.Region) == ZoneControl.Claimed =>
+                new("Region conquered", $"{SeaChart.Regions[targetTile.Region].Name} flies your flag. +{target.Reward} doubloons."),
+            EncounterKind.Overlord =>
+                new("Overlord defeated", $"Capture {Chart.Tiles[Chart.Capitals[targetTile.Region]].Encounter.Name} to claim the region. +{target.Reward} doubloons."),
             _ => new("Rival defeated", $"{target.Name} struck its colors. +{target.Reward} doubloons.")
         };
     }
 
     private void Reveal()
     {
-        Save.Revealed.Add(Save.Position);
-        foreach (var neighbor in Chart.Neighbors(Save.Position)) Save.Revealed.Add(neighbor);
+        foreach (var id in Chart.WaterTiles)
+            if (SeaChart.Distance(id, Save.Position) <= 4) Save.Revealed.Add(id);
     }
 
     private bool PayAtBasecamp(int cost)

@@ -16,6 +16,8 @@ public sealed class Gun(float x, float lane, CannonKind kind, PirateCard? gunner
     public PirateCard? Gunner { get; } = gunner;
     public bool CanFire => Gunner is not null && Health > 0;
     public float Cooldown { get; internal set; } = cooldown;
+    public float? LockedDrift { get; internal set; }
+    internal int Salvos { get; set; }
 }
 
 public sealed class Barricade(float x, float lane) : CombatPart(x, lane, Shipyard.BarricadeHealth, 7);
@@ -31,14 +33,16 @@ public sealed class CombatVessel
     private readonly CombatPart[] parts;
     private float fireRemaining;
 
-    public CombatVessel(ShipSpec ship, int hull, int speed, bool player, IEnumerable<DeckMount> mounts, Func<int, PirateCard> gunner)
+    public CombatVessel(ShipSpec ship, int hull, int speed, bool player, IEnumerable<DeckMount> mounts, Func<int, PirateCard> gunner,
+        float? supportRail = null, bool isFort = false)
     {
         Ship = ship;
         Hull = MaxHull = hull;
         Speed = speed;
         IsPlayer = player;
-        Radius = (ship.Rows - 1) * 14 + (ship.Decks - 1) * 4.5f + 16;
-        RailX = player ? 140 : 760;
+        Radius = (ship.Rows - 1) * 14 + (ship.Decks - 1) * 4.5f + (supportRail.HasValue ? 23 : 16);
+        RailX = supportRail ?? (player ? 140 : 760);
+        IsSupport = supportRail.HasValue;
         var inboard = RailX + (player ? -1 : 1) * (ship.Columns - 1) * ColumnSpacing;
         HullImpactX = inboard + (player ? -15 : 15);
         CenterX = (inboard + RailX) / 2;
@@ -47,8 +51,7 @@ public sealed class CombatVessel
         var chests = new List<Treasure>();
         foreach (var mount in mounts)
         {
-            var x = inboard + (player ? 1 : -1) * mount.Position.Column * ColumnSpacing;
-            var lane = ship.Lane(mount.Position);
+            var (x, lane) = MountPosition(mount.Position, isFort);
             if (mount.Barricade) walls.Add(new(x, lane));
             else if (mount.Treasure is { } cargo) chests.Add(new(x, lane, cargo));
             else if (mount.Cannon is { } kind)
@@ -66,9 +69,16 @@ public sealed class CombatVessel
 
     public ShipSpec Ship { get; }
     public bool IsPlayer { get; }
+    public bool IsSupport { get; }
     public float RailX { get; }
-    public float XScale => .7f + .3f * (Ship.Columns - 2);
     public float Radius { get; }
+    public float Beam => IsSupport ? 33 : Ship.Kind switch
+    {
+        ShipKind.Sloop => 54,
+        ShipKind.Brigantine => 68,
+        ShipKind.Frigate => 82,
+        _ => 94
+    };
     public float CenterX { get; }
     public float HullImpactX { get; }
     public float MinY => Radius + 6;
@@ -81,6 +91,19 @@ public sealed class CombatVessel
     public IReadOnlyList<Gun> Guns { get; }
     public IReadOnlyList<Barricade> Barricades { get; }
     public IReadOnlyList<Treasure> Chests { get; }
+
+    private (float X, float Lane) MountPosition(DeckPosition position, bool isFort)
+    {
+        var column = position.Column - (Ship.Columns - 1) / 2f;
+        var offset = (IsPlayer ? 1 : -1) * column * ColumnSpacing;
+        var lane = Ship.Lane(position);
+        if (isFort) return (CenterX + offset, lane);
+
+        // The usable deck runs from 29% to 84% of the sprite's length. The bow and stern taper.
+        var taper = position.Row == 0 ? .74f : position.Row == Ship.Rows - 1 ? .88f : 1f;
+        var deckLane = Radius * (.13f + .55f * lane / Math.Max(1, Radius - (IsSupport ? 23 : 16)));
+        return (CenterX + offset * taper, deckLane);
+    }
 
     internal void Steer(float target, float distance) =>
         Y += Math.Clamp(Math.Clamp(target, MinY, MaxY) - Y, -distance, distance);
@@ -96,7 +119,7 @@ public sealed class CombatVessel
             var distance = Math.Abs(part.X - oldX);
             if (distance > nearest) continue;
             var offset = Math.Abs(shot.HeightAt(oldX, oldY, part.X) - Y - part.Lane);
-            if (offset > part.HitRadius || distance == nearest && offset >= smallestOffset) continue;
+            if (offset > part.HitRadius + shot.Radius || distance == nearest && offset >= smallestOffset) continue;
             hit = part;
             nearest = distance;
             smallestOffset = offset;
@@ -104,17 +127,17 @@ public sealed class CombatVessel
         return hit;
     }
 
-    internal void HitHull(float damage, bool ignite)
+    internal void HitHull(float damage, bool ignite, float minimum = 0)
     {
-        Hull = Math.Max(0, Hull - damage);
+        Hull = Math.Max(minimum, Hull - damage);
         if (ignite) fireRemaining = 2.6f;
     }
 
-    internal void Burn(float delta)
+    internal void Burn(float delta, float minimum = 0)
     {
         if (!IsBurning) return;
         var burn = Math.Min(fireRemaining, delta);
         fireRemaining -= burn;
-        HitHull(burn * 4, false);
+        HitHull(burn * 4, false, minimum);
     }
 }

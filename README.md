@@ -16,11 +16,24 @@ dotnet run --project Blackwake.csproj
 2. Shop and hire at a basecamp. Every basecamp stocks cannons and barricades. Captured forts offer different ships and stronger recruits as you explore farther. A pirate card shows **Swiftness** (reload time), **Accuracy** (shot spread), and their average. Each crewmate mans one gun. Refit owned gear or move your crew between guns while at sea.
 3. Switch owned ships at a basecamp. Larger ships have more space and hull but steer and sail more slowly. Hull and rigging upgrades add percentages to the active ship's base stats. Fitted gear carries to cells that exist on the new ship, and anything that no longer fits goes into reserve.
 4. On the **Sea chart**, click an outlined neighboring tile to sail and reveal the surrounding waters. The starting sloop gets seven moves per day. The chart stays fixed and each new campaign shuffles encounters among sites in their region.
-5. Select **Engage in battle** or **Raid merchant** at a hostile location. Manned cannons fire automatically. Use **W/S**, **↑/↓**, the steering controls, or a click or tap on the battlefield to line shots up with targets and gates. **×2** doubles shot damage, **+1** splits off another ball, **F** ignites shots, and **×** blocks cannonballs. Destroyed cannons stop firing for the rest of the battle.
-6. Every encounter has its own deck layout and crew. Merchants carry valuable treasure chests with light escorts aboard. Island batteries use their deck grid to layer defenses and protect land cannons. Pirate crews range from aggressive broadsides to more protected layouts. Farther regions field larger grids, better gunners, and more protected equipment.
-7. Break a merchant's marked chests for doubloons, capture island forts to set new basecamps, and defeat all three regional overlords to rule the ocean. Retreat or defeat costs 20% of your pre-battle doubloons, rounded up, and returns you to your latest basecamp. Upgrades, unlocked territory, and merchant loot already recovered carry over. The ship starts each battle fully repaired.
+5. Select **Engage in battle** or **Raid merchant** at a hostile location. Manned cannons fire automatically. Use **W/S**, **↑/↓**, the steering controls, or a tap on the battlefield to line up your shots. Press **F** or use **Broadside** to fire all manned guns together, then wait eight seconds for it to recharge. Gates roll new positions and sizes each battle. The count gate makes **2–5 cannonballs** from each shot, the size gate scales hitboxes and damage by **1.25–2×**, the fire gate ignites shots, and the breakable shield gate blocks them.
+6. Every encounter has its own deck layout and crew. Merchants carry valuable treasure chests with light defenses. Island batteries protect their land cannons and aim angled salvos at your ship. Dashed lines show the shot paths before the guns fire. Pirate crews range from aggressive broadsides to more protected layouts. Farther regions field larger grids, better gunners, and more protected equipment.
+7. In harder fights, both sides hold fire at enemy hull thresholds while you dodge lightning, poison rounds, a kraken, or explosive barrels. If a skeleton crew arrives, shooting resumes once its two skiffs spawn. You can sink them individually.
+8. Break a merchant's marked chests for doubloons, capture island forts to set new basecamps, and defeat all three regional overlords to rule the ocean. Battle rewards appear before the chart returns. Retreat or defeat costs 20% of your pre-battle doubloons, rounded up, and returns you to your latest basecamp. Upgrades, unlocked territory, and merchant loot already recovered carry over. The ship starts each battle fully repaired.
 
 Campaign progress saves in the current browser at the same site address. Reloading during a battle takes you back to the encounter's chart tile. Existing campaigns keep their map, inventory, hull upgrades, and steering upgrades. The old powder and gun crew upgrades are refunded in doubloons.
+
+## Island taxes
+
+Captured island forts pay at the end of each day. Use **Taxes** to set each island's rate from 0% to 30%. New islands default to 9%. Daily revolt risk starts at 1% and rises with higher rates or pirate crews within two chart tiles. Later islands are worth more, and the chart's **+n** badges show what each controlled island last paid. Smuggler's Rest is the crew's safe harbor.
+
+A revolt stops that island's taxes, restores fog around it, and launches a rebel crew nearby. Reclaim the fort in an island battle to resume collections. Every revolt strengthens the island batteries and the new rebel crew.
+
+Merchant ships and pirate crews move one tile when you end the day if an adjacent lane is open. They cross region boundaries and new ships arrive from the map edges, with merchants appearing more often. Pirate overlords hold their original waters.
+
+## Music
+
+Put new audio files in `wwwroot/music/` and add their display titles and filenames to `wwwroot/music/playlist.js`. Tracks play in list order, then repeat from the beginning. The music bar stays visible across the game and remembers volume and mute settings. If the browser blocks autoplay, the first game interaction or **Start music** starts the queue.
 
 ## Create the repository with GitHub Desktop
 

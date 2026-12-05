@@ -1,0 +1,13 @@
+<g class="part-health" aria-hidden="true">
+    <rect class="part-health-track" x="@Number(-Width / 2f)" y="@Y" width="@Width" height="5" rx="1.5" />
+    <rect class="part-health-fill" x="@Number(-Width / 2f + 1)" y="@(Y + 1)"
+          width="@Number((Width - 2) * Part.Health / Part.MaxHealth)" height="3" rx=".8" />
+</g>
+
+@code {
+    [Parameter, EditorRequired] public CombatPart Part { get; set; } = default!;
+    [Parameter] public int Width { get; set; } = 20;
+    [Parameter] public int Y { get; set; } = 11;
+
+    private static string Number(float value) => FormattableString.Invariant($"{value:0.##}");
+}

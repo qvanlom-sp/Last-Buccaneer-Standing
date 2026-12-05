@@ -1,0 +1,68 @@
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<section @ref="player" class="music-player" aria-label="Game music">
+    @if (Doubloons is { } gold)
+    {
+        <div class="music-bank"><span>Doubloons</span><strong>@gold.ToString("N0")</strong></div>
+    }
+    <div class="music-now">
+        <span>Now playing</span>
+        <strong data-track aria-live="polite">Loading music…</strong>
+    </div>
+    <div class="music-controls">
+        <button type="button" class="button music-start" data-start>Start music</button>
+        <label class="music-volume">
+            <span>Volume</span>
+            <input type="range" min="0" max="100" value="35" data-music-volume aria-label="Music volume" />
+        </label>
+        <button type="button" class="button" data-mute aria-label="Mute music" aria-pressed="false">Mute</button>
+        <button type="button" class="button" data-skip aria-label="Skip track">Skip</button>
+        <details class="audio-settings" @ref="settings">
+            <summary class="button">Settings</summary>
+            <div class="audio-settings-panel">
+                <label>
+                    <span>Sound effects volume</span>
+                    <input type="range" min="0" max="100" value="60" data-effect-volume />
+                </label>
+                <button type="button" class="button" data-effect-mute aria-pressed="false">Mute effects</button>
+            </div>
+        </details>
+    </div>
+    <audio preload="none"></audio>
+</section>
+
+@code {
+    [Parameter] public int? Doubloons { get; set; }
+    private ElementReference player;
+    private ElementReference settings;
+    private IJSObjectReference? module;
+    private IJSObjectReference? controls;
+    private IJSObjectReference? effectModule;
+    private IJSObjectReference? effectControls;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        module = await JS.InvokeAsync<IJSObjectReference>("import", "./music/player.js");
+        controls = await module.InvokeAsync<IJSObjectReference>("mount", player);
+        effectModule = await JS.InvokeAsync<IJSObjectReference>("import", "./battle-audio.js");
+        effectControls = await effectModule.InvokeAsync<IJSObjectReference>("mount", settings);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (controls is not null)
+        {
+            await controls.InvokeVoidAsync("dispose");
+            await controls.DisposeAsync();
+        }
+        if (module is not null) await module.DisposeAsync();
+        if (effectControls is not null)
+        {
+            await effectControls.InvokeVoidAsync("dispose");
+            await effectControls.DisposeAsync();
+        }
+        if (effectModule is not null) await effectModule.DisposeAsync();
+    }
+}

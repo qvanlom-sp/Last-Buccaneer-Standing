@@ -12,11 +12,12 @@
         {
             <div class="metrics" aria-label="Campaign status">
                 <div><span>Day</span><strong>@game.Save.Day</strong></div>
-                <div><span>Doubloons</span><strong class="gold">@game.Save.Gold</strong></div>
-                <div><span>Regions</span><strong>@game.Conquered / 3</strong></div>
+                <div><span>Regions</span><strong>@game.Conquered / @SeaChart.Regions.Length</strong></div>
             </div>
         }
     </header>
+
+    <MusicPlayer Doubloons="@(battle is null ? campaign?.Save.Gold : null)" />
 
     @if (campaign is not { } active)
     {
@@ -24,31 +25,36 @@
     }
     else if (battle is { } fight)
     {
-        <Broadside @key="fight" Fight="fight" OnFinished="Finish" OnWithdraw="Withdraw" />
+        <Broadside @key="fight" Fight="fight" OnSettled="SettleBattle" OnFinished="ReturnToChart" />
     }
     else
     {
         <nav class="game-nav" aria-label="Game screens">
-            <button class="nav-tab @(!outfitting ? "selected" : null)" aria-pressed="@(!outfitting)" @onclick="() => outfitting = false">Sea chart</button>
-            <button class="nav-tab @(outfitting ? "selected" : null)" aria-pressed="@outfitting" @onclick="() => outfitting = true">Outfitter</button>
+            <button class="nav-tab @(screen == Screen.Chart ? "selected" : null)" disabled="@sailing" aria-pressed="@(screen == Screen.Chart)" @onclick="() => screen = Screen.Chart">Sea chart</button>
+            <button class="nav-tab @(screen == Screen.Outfitter ? "selected" : null)" disabled="@sailing" aria-pressed="@(screen == Screen.Outfitter)" @onclick="() => screen = Screen.Outfitter">Outfitter</button>
+            <button class="nav-tab @(screen == Screen.Taxes ? "selected" : null)" disabled="@sailing" aria-pressed="@(screen == Screen.Taxes)" @onclick="() => screen = Screen.Taxes">Taxes</button>
         </nav>
         @if (active.Conquered == SeaChart.Regions.Length)
         {
             <div class="report victory" role="status"><strong>You rule the open ocean</strong><span>All three overlords have fallen. Every region flies your flag.</span></div>
         }
-        @if (outfitting)
+        @if (screen == Screen.Outfitter)
         {
             <Outfitter Game="active" Changed="SaveProgress" />
         }
+        else if (screen == Screen.Taxes)
+        {
+            <TaxMenu Game="active" SetRate="SetTaxRate" />
+        }
         else
         {
-            <ChartView Game="active" Sail="Sail" NextDay="NextDay" Engage="Engage" />
+            <ChartView Game="active" Sailing="@sailing" Sail="Sail" NextDay="NextDay" Engage="Engage" />
         }
         <footer class="game-footer">
             <span>@(storageFailed ? "Browser storage unavailable. Progress lasts until you close this page." : "Progress is saved in this browser.")</span>
             @if (confirmNew)
             {
-                <div class="reset-controls"><span>Erase this campaign?</span><button class="button danger" @onclick="NewCampaign">Start over</button><button class="button" @onclick="() => confirmNew = false">Cancel</button></div>
+                <div class="reset-controls"><span>Erase this campaign?</span><button class="button danger" disabled="@sailing" @onclick="NewCampaign">Start over</button><button class="button" @onclick="() => confirmNew = false">Cancel</button></div>
             }
             else
             {
@@ -62,9 +68,12 @@
     private Campaign? campaign;
     private Battle? battle;
     private IJSObjectReference? browser;
-    private bool outfitting;
+    private enum Screen { Chart, Outfitter, Taxes }
+    private Screen screen;
     private bool storageFailed;
     private bool confirmNew;
+    private bool sailing;
+    private readonly CancellationTokenSource departure = new();
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -79,45 +88,75 @@
         catch (JsonException) { }
         catch (JSException) { storageFailed = true; }
         campaign = new(save);
+        RespondToAttack();
         await SaveProgress();
         StateHasChanged();
     }
 
     private async Task Sail(int id)
     {
-        if (campaign!.Sail(id)) await SaveProgress();
+        if (sailing || battle is not null) return;
+        var game = campaign!;
+        var path = game.GetRoutes().To(id);
+        if (path.Length == 0) return;
+        sailing = true;
+        StateHasChanged();
+        try
+        {
+            await Task.Delay(35, departure.Token);
+            foreach (var step in path)
+            {
+                if (!game.SailStep(step)) break;
+                StateHasChanged();
+                await Task.Delay(100, departure.Token);
+                if (game.Save.IncomingAttack.HasValue || game.IsThreat(game.Here)) break;
+            }
+            RespondToAttack();
+            await SaveProgress();
+        }
+        catch (OperationCanceledException) when (departure.IsCancellationRequested) { }
+        finally { sailing = false; }
     }
 
     private async Task NextDay()
     {
+        if (sailing || battle is not null) return;
         campaign!.NextDay();
+        RespondToAttack();
+        await SaveProgress();
+    }
+
+    private async Task SetTaxRate((int IslandId, int Rate) change)
+    {
+        campaign!.SetTaxRate(change.IslandId, change.Rate);
         await SaveProgress();
     }
 
     private void Engage()
     {
-        if (campaign!.HasMannedCannon && campaign.IsThreat(campaign.Here)) battle = new(campaign);
+        if (!sailing && battle is null && campaign!.HasMannedCannon && campaign.IsThreat(campaign.BattleTarget))
+            battle = new(campaign);
     }
 
-    private async Task Finish(Battle result)
+    private void RespondToAttack()
+    {
+        if (campaign!.Save.IncomingAttack.HasValue) battle = new(campaign);
+    }
+
+    private async Task SettleBattle(Battle result)
     {
         if (battle != result) return;
         campaign!.Resolve(result);
-        battle = null;
         await SaveProgress();
     }
 
-    private async Task Withdraw()
-    {
-        battle!.Withdraw();
-        await Finish(battle);
-    }
+    private void ReturnToChart() => battle = null;
 
     private async Task NewCampaign()
     {
         campaign = new();
         confirmNew = false;
-        outfitting = false;
+        screen = Screen.Chart;
         await SaveProgress();
     }
 
@@ -134,6 +173,7 @@
 
     public async ValueTask DisposeAsync()
     {
+        await departure.CancelAsync();
         if (browser is not null) await browser.DisposeAsync();
     }
 }

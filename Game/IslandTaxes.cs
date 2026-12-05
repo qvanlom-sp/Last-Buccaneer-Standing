@@ -1,0 +1,152 @@
+using System.Text.Json.Serialization;
+
+namespace Blackwake.Game;
+
+public sealed class IslandLedger
+{
+    public int Revolts { get; set; }
+    public int? LastPayment { get; set; }
+    public int? TaxRate { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? RaiderTileId { get; set; }
+}
+
+public static class IslandTaxes
+{
+    public const int DefaultRate = 9;
+    public const int MaximumRate = 30;
+    public static int DailyEstimate(SeaTile island, int rate) =>
+        ((island.Region switch { 0 => 90, 1 => 145, 2 => 225, _ => 340 }) * rate + 50) / 100;
+}
+
+public sealed partial class Campaign
+{
+    public IEnumerable<SeaTile> TaxIslands => Chart.Ports.Where(tile => IsOwnedIsland(tile.Id) || IsInRevolt(tile.Id));
+
+    public bool IsOwnedIsland(int id) =>
+        Chart.Tiles[id].Encounter.Kind == EncounterKind.Fort && Save.Cleared.Contains(id);
+    public bool IsInRevolt(int id) =>
+        !IsOwnedIsland(id) && GetIslandLedger(id) is { Revolts: > 0 };
+    public IslandLedger? GetIslandLedger(int id) => Save.IslandLedgers.GetValueOrDefault(id);
+    public int GetTaxRate(int id) => GetIslandLedger(id)?.TaxRate ?? IslandTaxes.DefaultRate;
+    public bool PaysHalfTax(int id) => IsOwnedIsland(id) && HasActiveOverlord(Chart.Tiles[id].Region);
+
+    public void SetTaxRate(int id, int rate)
+    {
+        if (!IsOwnedIsland(id) && !IsInRevolt(id)) return;
+        EnsureLedger(id).TaxRate = Math.Clamp(rate, 0, IslandTaxes.MaximumRate);
+    }
+
+    public int RevoltChance(int id)
+    {
+        var pirates = Ships.Count(ship => ship.Value.Kind == EncounterKind.Pirate &&
+            SeaChart.Distance(ship.Key, id) <= 4);
+        return Math.Max(1, GetTaxRate(id) - 5) + 3 * pirates;
+    }
+
+    private IslandLedger EnsureLedger(int id)
+    {
+        if (!Save.IslandLedgers.TryGetValue(id, out var ledger))
+            Save.IslandLedgers.Add(id, ledger = new());
+        return ledger;
+    }
+
+    private void MigrateTaxRates()
+    {
+        if (Save.TaxRate is not { } legacyRate) return;
+        foreach (var island in TaxIslands)
+            EnsureLedger(island.Id).TaxRate ??= Math.Clamp(legacyRate, 0, IslandTaxes.MaximumRate);
+        Save.TaxRate = null;
+    }
+
+    public SeaTile TileAt(int id)
+    {
+        var tile = Chart.Tiles[id];
+        if (Ships.TryGetValue(id, out var ship)) return tile with { Encounter = ship };
+        if (HasActiveOverlord(tile.Region) && BossPosition(tile.Region) == id)
+            return tile with { Encounter = Chart.Tiles[Chart.Bosses[tile.Region]].Encounter };
+        if (tile.Encounter.Kind == EncounterKind.Fort)
+            return GetIslandLedger(id) is { Revolts: > 0 } ledger
+                ? tile with { Encounter = tile.Encounter with { RevoltLevel = ledger.Revolts } }
+                : tile;
+        return tile with { Encounter = SeaChart.Water };
+    }
+
+    private bool IsBasecamp(SeaTile tile) => IsOwnedIsland(tile.Id);
+
+    private void CollectTaxes()
+    {
+        var random = new Random(unchecked(Save.Seed * 397 ^ Save.Day));
+        List<string> revolts = [];
+        var total = 0;
+        var collected = false;
+        // Roll against the positions shown on the chart before any ship moves or new rebels spawn.
+        var islands = Chart.Ports.Where(tile => IsOwnedIsland(tile.Id))
+            .Select(tile => (Island: tile, Chance: RevoltChance(tile.Id))).ToArray();
+        foreach (var (island, chance) in islands)
+        {
+            var ledger = EnsureLedger(island.Id);
+
+            if (random.Next(100) < chance)
+            {
+                Revolt(island, ledger);
+                revolts.Add(island.Encounter.Name);
+                continue;
+            }
+
+            var estimate = IslandTaxes.DailyEstimate(island, GetTaxRate(island.Id));
+            var variance = estimate > 0 ? Math.Max(1, estimate / 10) : 0;
+            var payment = Math.Max(0, estimate + random.Next(-variance, variance + 1));
+            if (PaysHalfTax(island.Id)) payment /= 2;
+            ledger.LastPayment = payment;
+            total += payment;
+            collected = true;
+        }
+
+        Save.Gold += total;
+        RefreshBasecamp();
+
+        if (revolts.Count > 0)
+        {
+            var names = string.Join(", ", revolts);
+            var income = collected ? $" Other islands paid {total} doubloons." : "";
+            Save.Report = new("Island revolt", $"{names} stopped paying taxes. Reclaim each island to restore its income.{income}");
+        }
+        else if (collected) Save.Report = new("Island taxes", $"Your islands paid {total} doubloons.");
+    }
+
+    private void Revolt(SeaTile island, IslandLedger ledger)
+    {
+        Save.Cleared.Remove(island.Id);
+        ledger.Revolts++;
+        ledger.LastPayment = null;
+        // Each island can support one rebel crew. A later revolt replaces any crew still at large.
+        var priorCrew = Ships.FirstOrDefault(pair => pair.Value.RebelIslandId == island.Id);
+        if (priorCrew.Value is not null) Ships.Remove(priorCrew.Key);
+        var harbor = Chart.WaterTiles.Where(IsFreeSea)
+            .MinBy(id => SeaChart.Distance(id, island.Id));
+        Ships.Add(harbor, RebelCrew(island, ledger));
+        Save.Revealed.RemoveWhere(id => id != Save.Position &&
+            (SeaChart.Distance(id, island.Id) <= 3 || id == harbor));
+    }
+
+    private void RefreshBasecamp()
+    {
+        if (IsOwnedIsland(Save.BaseCamp)) return;
+        Save.BaseCamp = Chart.Ports.Where(tile => IsOwnedIsland(tile.Id))
+            .OrderBy(tile => SeaChart.Distance(tile.Id, Save.Position))
+            .Select(tile => tile.Id)
+            .FirstOrDefault(Chart.OffshoreHome);
+    }
+
+    private void RemoveRetiredPorts()
+    {
+        Save.Cleared.RemoveWhere(id => Chart.Tiles[id].Encounter.Kind is not (EncounterKind.Fort or EncounterKind.Overlord));
+        foreach (var id in Save.IslandLedgers.Keys.Where(id => Chart.Tiles[id].Encounter.Kind != EncounterKind.Fort).ToArray())
+            Save.IslandLedgers.Remove(id);
+        foreach (var (id, ship) in Ships.Where(pair => pair.Value.RebelIslandId is { } port &&
+            Chart.Tiles[port].Encounter.Kind != EncounterKind.Fort).ToArray())
+            Ships[id] = ship with { RebelIslandId = null };
+        RefreshBasecamp();
+    }
+}

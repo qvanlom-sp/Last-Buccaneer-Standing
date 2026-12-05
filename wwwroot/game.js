@@ -1,4 +1,6 @@
-const saveKey = `blackwake:campaign:v1:${new URL(".", import.meta.url).pathname}`;
+import { playEffects } from "./battle-audio.js";
+
+const saveKey = `blackwake:campaign:caribbean:${new URL(".", import.meta.url).pathname}`;
 
 export function load() {
     return localStorage.getItem(saveKey);
@@ -24,8 +26,9 @@ export function steering(arena, dotnet) {
 
     window.addEventListener("keydown", event => {
         const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-        if (!Object.hasOwn(directions, key) || event.altKey || event.ctrlKey || event.metaKey ||
+        if (event.altKey || event.ctrlKey || event.metaKey ||
             event.target instanceof HTMLInputElement) return;
+        if (!Object.hasOwn(directions, key)) return;
         event.preventDefault();
         keys.add(key);
         sendDirection();
@@ -45,5 +48,5 @@ export function steering(arena, dotnet) {
         void dotnet.invokeMethodAsync("Steer", point.y);
     }, options);
 
-    return { dispose: () => listeners.abort() };
+    return { playEffects, dispose: () => listeners.abort() };
 }

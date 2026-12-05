@@ -6,73 +6,109 @@
 <section class="panel battle-panel" aria-labelledby="battle-heading">
     <div class="panel-heading">
         <div>
-            <p class="eyebrow">@(Fight.IsMerchant ? "Merchant raid" : Fight.IsFort ? "Island siege" : "Pirate broadside")</p>
+            <p class="eyebrow">@(Fight.IsMerchant ? "Merchant raid" : Fight.IsFort ? "Coastal attack" : "Ship battle")</p>
             <h2 id="battle-heading">@Fight.Encounter.Name</h2>
             <p>@EnemyProfile</p>
         </div>
-        <div class="moves"><strong>@Math.Max(0, (int)Math.Ceiling(Fight.Duration - Fight.Time))s</strong><span>@(Fight.IsMerchant ? $"{Fight.Loot} looted" : "remaining")</span></div>
+        <div class="moves"><strong>@Math.Max(0, (int)Math.Ceiling(Fight.Duration - Fight.CombatTime))s</strong><span>@(Fight.IsMerchant ? $"{Fight.Loot} looted" : "remaining")</span></div>
     </div>
     <div class="battle-status">
-        <div><strong>@Fight.Player.Ship.Name · @Math.Ceiling(Fight.Player.Hull) / @Fight.Player.MaxHull</strong><progress value="@Fight.Player.Hull" max="@Fight.Player.MaxHull" aria-label="Your hull"></progress></div>
+        <div class="hull-status friendly">
+            <strong>@Fight.Player.Ship.Name · @Math.Ceiling(Fight.Player.Hull) / @Fight.Player.MaxHull</strong>
+            <progress value="@Fight.Player.Hull" max="@Fight.Player.MaxHull" aria-label="Your hull"></progress>
+        </div>
         <span role="status">@Fight.Notice</span>
-        <div><strong>@(Fight.IsFort ? "Fort" : "Enemy hull") · @Math.Ceiling(Fight.Enemy.Hull) / @Fight.Enemy.MaxHull</strong><progress value="@Fight.Enemy.Hull" max="@Fight.Enemy.MaxHull" aria-label="Enemy hull"></progress></div>
+        <div class="hull-status hostile">
+            <strong>@(Fight.IsFort ? "Fort" : "Enemy hull") · @Math.Ceiling(Fight.Enemy.Hull) / @Fight.Enemy.MaxHull</strong>
+            <progress value="@Fight.Enemy.Hull" max="@Fight.Enemy.MaxHull" aria-label="Enemy hull"></progress>
+        </div>
     </div>
     <div class="arena">
-        <svg @ref="arena" viewBox="0 0 900 420" class="battlefield" aria-label="Cannon battle. Click to steer to a height.">
-            <defs>
-                <pattern id="battle-water" width="90" height="40" patternUnits="userSpaceOnUse">
-                    <path d="M 6 23q10 -8 20 0t20 0M58 7q5 -5 12 0" fill="none" stroke="#64b6ba" stroke-opacity=".17"/>
-                    <path d="M0 40h90" stroke="#64b6ba" stroke-opacity=".12" />
-                </pattern>
-            </defs>
-            <rect width="900" height="420" fill="url(#battle-water)" />
+        <svg @ref="arena" viewBox="0 0 900 420" class="battlefield @(paused ? "battle-paused" : null) @(paused || Finished ? "water-paused" : null)" aria-label="Cannon battle. Click to steer to a height.">
+            <BattleWater Coastal="Fight.IsFort" />
             @if (Math.Abs(Fight.TargetY - Fight.Player.Y) > 6)
             {
                 <path d="@FormattableString.Invariant($"M 24 {Fight.TargetY} h 109")" stroke="#f0b859" stroke-opacity=".65" stroke-dasharray="4 7" />
             }
-            @foreach (var gate in Battle.Gates)
+            @foreach (var gate in Fight.Gates)
             {
-                <g class="gate @gate.Kind.ToString().ToLowerInvariant()" transform="@Translate(gate.X, gate.Y(Fight.Time))">
-                    <rect x="-17" y="-27" width="34" height="54" rx="8" />
-                    <path d="M-17 -27h34m-34 54h34" />
-                    <text y="4" text-anchor="middle">@GateLabel(gate.Kind)</text>
+                if (gate.Destroyed) continue;
+                <g class="gate @gate.Kind.ToString().ToLowerInvariant()" transform="@Translate(gate.X, gate.Y(Fight.CombatTime))">
+                    <rect x="@Number(-gate.Width / 2)" y="@Number(-gate.Radius)" width="@Number(gate.Width)" height="@Number(gate.Radius * 2)" rx="8" />
+                    <text y="4" text-anchor="middle">@GateLabel(gate)</text>
                 </g>
+            }
+            @if (Fight.IsFort && Fight.Hazard is null && !Finished)
+            {
+                @foreach (var gun in Fight.Enemy.Guns)
+                {
+                    if (!gun.CanFire || !gun.LockedDrift.HasValue) continue;
+                    var targetY = Number(Fight.FortAimAtPlayerRail(gun));
+                    <line class="fort-aim" x1="@Number(gun.X)" y1="@Number(Fight.Enemy.Y + gun.Lane)"
+                          x2="@Number(Fight.Player.RailX)" y2="@targetY" />
+                    <circle class="fort-aim-mark" cx="@Number(Fight.Player.RailX)" cy="@targetY" r="8" />
+                }
             }
             <VesselGlyph Vessel="Fight.Player" />
             <VesselGlyph Vessel="Fight.Enemy" Fort="Fight.IsFort" Merchant="Fight.IsMerchant" />
+            @foreach (var skiff in Fight.Reinforcements)
+            {
+                <VesselGlyph @key="skiff" Vessel="skiff" />
+            }
             @foreach (var shot in Fight.Shots)
             {
-                <circle @key="shot.Id" class="shot @(shot.Speed < 0 ? "incoming" : "outgoing") @(shot.Burning ? "burning" : null)"
-                        cx="@Number(shot.X)" cy="@Number(shot.Y)" r="@(shot.Kind == CannonKind.Heavy ? 7 : shot.Kind == CannonKind.Scatter ? 3 : 5)" />
+                <g @key="shot.Id" class="shot @(shot.FromPlayer ? "outgoing" : "incoming") @(shot.Burning ? "burning" : null)">
+                    <line class="shot-trail" x1="@Number(shot.X - shot.Speed * .055f)" y1="@Number(shot.Y - shot.Drift * .055f)"
+                          x2="@Number(shot.X)" y2="@Number(shot.Y)" />
+                    <circle cx="@Number(shot.X)" cy="@Number(shot.Y)" r="@Number(shot.Radius)" />
+                </g>
             }
+            <BattleEffects Fight="Fight" />
         </svg>
-        @if (paused)
+        @if (showResult)
+        {
+            <div class="pause-overlay battle-result" role="status">
+                <div>
+                    <h3>@(Fight.Result == BattleResult.Victory ? "Victory" : Fight.Retreated ? "Retreated" : "Defeat")</h3>
+                    <p class="battle-outcome">@OutcomeMessage</p>
+                    <strong>+@Fight.Prize.ToString("N0") doubloons</strong>
+                    <p>Returning to the sea chart…</p>
+                </div>
+            </div>
+        }
+        else if (!Finished && paused)
         {
             <div class="pause-overlay"><button class="button primary" @onclick="TogglePause">Resume battle</button></div>
+        }
+        else if (Fight.Hazard is { } hazard)
+        {
+            <div class="hazard-banner" role="status"><strong>@hazard.Name</strong><span>@hazard.Hint</span></div>
         }
     </div>
     <div class="battle-controls">
         <div class="steering">
-            <button class="button" @onclick="() => Nudge(-40)" disabled="@paused">Up</button>
-            <label>Steering <input type="range" min="@Number(Fight.Player.MinY)" max="@Number(Fight.Player.MaxY)" step=".5" value="@Number(Fight.TargetY)" @oninput="SteerRange" disabled="@paused" /></label>
-            <button class="button" @onclick="() => Nudge(40)" disabled="@paused">Down</button>
+            <button class="button" @onclick="() => Nudge(-40)" disabled="@(paused || Finished)">Up</button>
+            <label>Steering <input type="range" min="@Number(Fight.Player.MinY)" max="@Number(Fight.Player.MaxY)" step=".5" value="@Number(Fight.TargetY)" @oninput="SteerRange" disabled="@(paused || Finished)" /></label>
+            <button class="button" @onclick="() => Nudge(40)" disabled="@(paused || Finished)">Down</button>
         </div>
         <div class="battle-actions">
-            <button class="button" @onclick="TogglePause">@(paused ? "Resume" : "Pause")</button>
-            <button class="button danger" @onclick="OnWithdraw">Retreat</button>
+            <button class="button" disabled="@Finished" @onclick="TogglePause">@(paused ? "Resume" : "Pause")</button>
+            <button class="button danger" disabled="@Finished" @onclick="Fight.Withdraw">Retreat</button>
         </div>
     </div>
     <div class="chart-key">
-        <span>Tap the water or steer with W/S and ↑/↓. Manned cannons fire automatically.</span>
-        <span><b class="teal">×2</b> Damage</span><span><b class="violet">+1</b> Extra shot</span>
+        <span>Steer with W/S, ↑/↓, or a tap. Manned cannons fire automatically.</span>
+        @if (Fight.IsFort) { <span><b class="coral">Dashed lines</b> show where the fort has aimed.</span> }
+        <span><b class="teal">×2–5</b> Cannonballs</span><span><b class="violet">×1.25–2</b> Size and damage</span>
         <span><b class="gold">F</b> Ignite</span><span><b class="coral">×</b> Block</span>
+        @if (Fight.Poisoned) { <span><b class="teal">Poisoned</b> Hull losing health</span> }
     </div>
 </section>
 
 @code {
     [Parameter, EditorRequired] public Battle Fight { get; set; } = default!;
-    [Parameter] public EventCallback<Battle> OnFinished { get; set; }
-    [Parameter] public EventCallback OnWithdraw { get; set; }
+    [Parameter] public EventCallback<Battle> OnSettled { get; set; }
+    [Parameter] public EventCallback OnFinished { get; set; }
 
     private readonly CancellationTokenSource stopped = new();
     private ElementReference arena;
@@ -80,7 +116,23 @@
     private IJSObjectReference? controls;
     private DotNetObjectReference<Broadside>? callback;
     private bool paused;
+    private bool showResult;
     private int direction;
+    private int lastEffectId;
+    private bool Finished => Fight.Result != BattleResult.InProgress;
+    private string OutcomeMessage => Fight.EndReason switch
+    {
+        BattleEndReason.TreasureClaimed => "All treasure claimed!",
+        BattleEndReason.RaidEnded => "The raid ended. You kept the treasure you recovered.",
+        BattleEndReason.EnemySunk => "The enemy ship sank.",
+        BattleEndReason.PortCaptured => "The port is ours!",
+        BattleEndReason.PlayerSunk => "Your ship sank.",
+        BattleEndReason.CannonsDestroyed => "All your cannons were destroyed.",
+        BattleEndReason.NoMannedCannons => "No manned cannons remain.",
+        BattleEndReason.TimeExpired => "You ran out of time.",
+        BattleEndReason.Retreated => "You withdrew from the fight.",
+        _ => ""
+    };
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -94,30 +146,60 @@
     private async Task Run()
     {
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(33));
+        var cancellation = stopped.Token;
         var last = Stopwatch.GetTimestamp();
         try
         {
-            while (await timer.WaitForNextTickAsync(stopped.Token))
+            while (await timer.WaitForNextTickAsync(cancellation))
             {
                 var delta = Math.Min(.05f, (float)Stopwatch.GetElapsedTime(last).TotalSeconds);
                 last = Stopwatch.GetTimestamp();
-                if (paused) continue;
-                Fight.Step(delta, direction);
-                if (Fight.Result != BattleResult.InProgress)
+                if (!paused && !Finished)
                 {
-                    await OnFinished.InvokeAsync(Fight);
+                    Fight.Step(delta, direction);
+                    await PlayNewEffects();
+                }
+                if (Finished)
+                {
+                    StateHasChanged();
+                    await OnSettled.InvokeAsync(Fight);
+                    var explosion = Fight.Player.Hull <= 0 || Fight.Enemy.Hull <= 0;
+                    await Task.Delay(explosion ? 1250 : 850, cancellation);
+                    showResult = true;
+                    StateHasChanged();
+                    await Task.Delay(3000, cancellation);
+                    await OnFinished.InvokeAsync();
                     return;
                 }
-                StateHasChanged();
+                if (!paused) StateHasChanged();
             }
         }
-        catch (OperationCanceledException) when (stopped.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
     }
 
     [JSInvokable] public void SetDirection(int value) => direction = value;
+    private async ValueTask PlayNewEffects()
+    {
+        List<string>? sounds = null;
+        foreach (var effect in Fight.Effects)
+        {
+            if (effect.Id <= lastEffectId) continue;
+            lastEffectId = effect.Id;
+            var sound = effect.Kind switch
+            {
+                EffectKind.Muzzle => "cannon",
+                EffectKind.Splash => "splash",
+                EffectKind.Ship => "explosion",
+                _ => null
+            };
+            if (sound is not null) (sounds ??= []).Add(sound);
+        }
+        if (sounds is not null && controls is not null)
+            await controls.InvokeVoidAsync("playEffects", (object)sounds.ToArray());
+    }
     [JSInvokable] public void Steer(float y)
     {
-        if (!paused) Fight.TargetY = Math.Clamp(y, Fight.Player.MinY, Fight.Player.MaxY);
+        if (!paused && !Finished) Fight.TargetY = Math.Clamp(y, Fight.Player.MinY, Fight.Player.MaxY);
     }
 
     private void TogglePause() => paused = !paused;
@@ -140,10 +222,9 @@
         }
     }
     private static string Translate(float x, float y) => $"translate({Number(x)} {Number(y)})";
-    private static string GateLabel(GateKind kind) => kind switch
+    private static string GateLabel(Gate gate) => gate.Kind switch
     {
-        GateKind.Double => "×2",
-        GateKind.Split => "+1",
+        GateKind.Multiply or GateKind.Enlarge => FormattableString.Invariant($"×{gate.Factor:0.##}"),
         GateKind.Fire => "F",
         _ => "×"
     };

@@ -1,0 +1,36 @@
+<defs>
+    <clipPath id="@Clip"><path d="@SeaChart.OutlinePath" /></clipPath>
+    @for (var region = 0; region < SeaChart.Regions.Length; region++)
+    {
+        <clipPath id="@ZoneClip(region)"><path d="@SeaChart.RegionPaths[region]" /></clipPath>
+    }
+</defs>
+<g clip-path="@($"url(#{Clip})")">
+    <path class="world-water" d="@SeaChart.OutlinePath" />
+    @for (var region = 0; region < SeaChart.Regions.Length; region++)
+    {
+        <path class="world-region" d="@SeaChart.RegionPaths[region]" fill="@SeaChart.Regions[region].Color" />
+    }
+    @ChildContent
+    <path class="world-land" d="@SeaChart.LandPath" />
+    @for (var region = 0; region < SeaChart.Regions.Length; region++)
+    {
+        var control = Game.ControlOf(region);
+        var boundary = $"{SeaChart.RegionPaths[region]} {SeaChart.OutlinePath}";
+        <g class="world-boundary @control.ToString().ToLowerInvariant()" clip-path="@($"url(#{ZoneClip(region)})")">
+            <path class="world-border-shadow" d="@boundary" />
+            <path class="world-border" d="@boundary" />
+            @if (control == ZoneControl.Shared)
+            {
+                <path class="world-border contested-stripe" d="@boundary" />
+            }
+        </g>
+    }
+</g>
+
+@code {
+    [Parameter, EditorRequired] public string Clip { get; set; } = "";
+    [Parameter, EditorRequired] public Campaign Game { get; set; } = default!;
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    private string ZoneClip(int region) => $"{Clip}-zone-{region}";
+}
