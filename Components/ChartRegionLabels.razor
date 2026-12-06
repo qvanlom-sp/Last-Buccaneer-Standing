@@ -1,0 +1,40 @@
+<defs>
+    <symbol id="atlas-skull" viewBox="0 0 16 16">
+        <path fill-rule="evenodd" d="M8 1a6 6 0 0 0-6 6c0 2.1 1 3.6 3 4.2V14h2v-2h1v2h1v-2h1v2h1v-2.8c2-.6 3-2.1 3-4.2a6 6 0 0 0-6-6ZM5.5 6a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm5 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3ZM8 9l-1 2h2Z" />
+    </symbol>
+</defs>
+<g class="atlas-region-labels">
+    @for (var index = 0; index < SeaChart.Regions.Length; index++)
+    {
+        var region = SeaChart.Regions[index];
+        var claimed = Game.ControlOf(index) == ZoneControl.Claimed;
+        var (x, y, size) = AtlasGeography.RegionLabels[index];
+        var split = region.Name.Length > 14 ? region.Name.LastIndexOf(' ', region.Name.Length / 2 + 2) : -1;
+        var skullSize = Math.Max(13, size * 2 / 3);
+        const int gap = 4;
+        var start = -(region.Skulls * skullSize + (region.Skulls - 1) * gap) / 2;
+        <g @key="index" transform="translate(@x @y)" role="img"
+           aria-label="@(claimed ? $"{region.Name}, claimed" : $"{region.Name}, difficulty {region.Skulls} out of 5")">
+            <text font-size="@size" y="@(split < 0 ? 0 : -size / 2)">
+                @if (split < 0)
+                {
+                    <tspan x="0">@region.Name</tspan>
+                }
+                else
+                {
+                    <tspan x="0">@region.Name[..split]</tspan>
+                    <tspan x="0" dy="@size">@region.Name[(split + 1)..]</tspan>
+                }
+            </text>
+            @for (var skull = 0; !claimed && skull < region.Skulls; skull++)
+            {
+                <use href="#atlas-skull" x="@(start + skull * (skullSize + gap))" y="@(split < 0 ? size / 3 : size * 5 / 6)"
+                     width="@skullSize" height="@skullSize" aria-hidden="true" />
+            }
+        </g>
+    }
+</g>
+
+@code {
+    [Parameter, EditorRequired] public Campaign Game { get; set; } = default!;
+}

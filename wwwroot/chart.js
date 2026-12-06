@@ -4,11 +4,17 @@ export function connect(host) {
     const minimap = host.querySelector(".minimap-viewport");
     const route = host.querySelector(".chart-route");
     const cost = host.querySelector(".chart-route-cost");
-    const worldWidth = svg.viewBox.baseVal.width;
-    const worldHeight = svg.viewBox.baseVal.height;
-    const ratio = worldHeight / worldWidth;
-    const localWidth = worldWidth * .66;
-    const minimumWidth = worldWidth * .23;
+    const worldWidth = Number(svg.dataset.worldWidth);
+    const worldHeight = Number(svg.dataset.worldHeight);
+    const visibleRatio = () => {
+        const { width, height } = svg.getBoundingClientRect();
+        return width && height ? height / width : .7;
+    };
+    let ratio = visibleRatio();
+    const fullWidth = () => Math.max(worldWidth, worldHeight / ratio);
+    const localWidth = 650;
+    const regionWidth = 1120;
+    const minimumWidth = 245;
     const listeners = new AbortController();
     const { signal } = listeners;
     let view;
@@ -19,17 +25,22 @@ export function connect(host) {
     function setView(x, y, width) {
         const height = width * ratio;
         view = {
-            x: Math.max(0, Math.min(worldWidth - width, x)),
-            y: Math.max(0, Math.min(worldHeight - height, y)),
+            x: width >= worldWidth ? (worldWidth - width) / 2 : Math.max(0, Math.min(worldWidth - width, x)),
+            y: height >= worldHeight ? (worldHeight - height) / 2 : Math.max(0, Math.min(worldHeight - height, y)),
             width,
             height
         };
         svg.setAttribute("viewBox", `${view.x} ${view.y} ${width} ${height}`);
-        for (const [attribute, value] of Object.entries(view)) minimap.setAttribute(attribute, value);
+        host.toggleAttribute("data-world-view", width >= fullWidth() * .95);
+        host.toggleAttribute("data-region-view", width >= regionWidth);
+        minimap.setAttribute("x", Math.max(0, view.x));
+        minimap.setAttribute("y", Math.max(0, view.y));
+        minimap.setAttribute("width", Math.min(width, worldWidth));
+        minimap.setAttribute("height", Math.min(height, worldHeight));
     }
 
     function zoom(factor, x = .5, y = .5) {
-        const width = Math.max(minimumWidth, Math.min(worldWidth, view.width * factor));
+        const width = Math.max(minimumWidth, Math.min(fullWidth(), view.width * factor));
         const change = view.width - width;
         setView(view.x + change * x, view.y + change * ratio * y, width);
     }
@@ -43,9 +54,14 @@ export function connect(host) {
             tile.y.baseVal.value + tile.height.baseVal.value / 2];
     }
 
+    function focus(x, y, width = Math.min(view.width, localWidth)) {
+        hideRoute();
+        setView(x - width / 2, y - width * ratio / 2, width);
+    }
+
     function centerOnShip(width) {
         const [x, y] = tileCenter(getTile(marker.dataset.position));
-        setView(x - width / 2, y - width * ratio / 2, width);
+        focus(x, y, width);
     }
 
     function hideRoute() {
@@ -162,11 +178,22 @@ export function connect(host) {
         switch (action) {
             case "zoom-in": zoom(.8); break;
             case "zoom-out": zoom(1.25); break;
-            case "center": centerOnShip(view.width < worldWidth ? view.width : localWidth); break;
-            case "world": setView(0, 0, worldWidth); break;
+            case "center": centerOnShip(view.width < regionWidth ? view.width : localWidth); break;
+            case "world": setView(0, 0, fullWidth()); break;
         }
     }, { signal });
 
     centerOnShip(localWidth);
-    return { dispose: () => listeners.abort() };
+    const resize = new ResizeObserver(() => {
+        const next = visibleRatio();
+        if (Math.abs(next - ratio) < .002) return;
+        const fitted = host.hasAttribute("data-world-view");
+        const x = view.x + view.width / 2;
+        const y = view.y + view.height / 2;
+        ratio = next;
+        if (fitted) setView(0, 0, fullWidth());
+        else focus(x, y, Math.min(view.width, fullWidth()));
+    });
+    resize.observe(svg);
+    return { focus, dispose() { resize.disconnect(); listeners.abort(); } };
 }

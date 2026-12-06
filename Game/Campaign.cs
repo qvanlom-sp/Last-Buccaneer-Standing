@@ -17,6 +17,7 @@ public sealed class CampaignSave
     public int SailedToday { get; set; }
     public int Gold { get; set; } = 145;
     public int Position { get; set; } = -1;
+    public int ShipHeading { get; set; }
     public int BaseCamp { get; set; } = -1;
     public Dictionary<int, int> BossPositions { get; set; } = [];
     public int? IncomingAttack { get; set; }
@@ -27,10 +28,16 @@ public sealed class CampaignSave
     public int[] Upgrades { get; set; } = [0, 0, 0, 0];
     public HashSet<int> Revealed { get; set; } = [];
     public HashSet<int> Cleared { get; set; } = [];
+    public HashSet<int> SecuredRegions { get; set; } = [];
+    public int CompletionPercentage { get; set; }
+    public int? VictoryDay { get; set; }
+    public bool VictorySeen { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? TaxRate { get; set; }
+    public int UniversalTaxRate { get; set; } = IslandTaxes.DefaultRate;
     public Dictionary<int, IslandLedger> IslandLedgers { get; set; } = [];
     public Dictionary<int, Encounter>? SailingShips { get; set; }
+    public PirateCard? MercyOffer { get; set; }
     public BattleReport? Report { get; set; }
 }
 
@@ -68,6 +75,9 @@ public sealed partial class Campaign
         InitializeFleet();
         RemoveRetiredPorts();
         MigrateTaxRates();
+        for (var region = 0; region < SeaChart.Regions.Length; region++)
+            RecordSecuredRegion(region);
+        UpdateCampaignProgress();
         if (Save.Revealed.Count == 0) Reveal();
     }
 
@@ -75,9 +85,19 @@ public sealed partial class Campaign
     public SeaChart Chart { get; }
     public SeaTile Here => TileAt(Save.Position);
     public Loadout Loadout => Save.Loadout!;
+    public PirateCard GetPirate(int id)
+    {
+        if (Loadout.MercyRecruits.Find(card => card.Id == id) is { } elite) return elite;
+        var card = Shipyard.GetPirate(id);
+        return Loadout.HiredCrewRatings.TryGetValue(id, out var rating) ? Shipyard.WithRating(card, rating) : card;
+    }
     public ShipSpec Ship => Shipyard.GetShip(Loadout.Ship);
     public bool AtBasecamp => IsBasecamp(Chart.Tiles[Save.Position]);
+    public bool CanOutfit => !Save.IncomingAttack.HasValue;
     public BasecampMarket? Market => AtBasecamp ? Shipyard.GetMarket(Here) : null;
+    public IEnumerable<PirateCard> AvailableRecruits => Market is { } market
+        ? Shipyard.ScaleRecruits(market.Recruits, PortsOwned).Where(card => !Loadout.Crew.Contains(card.Id))
+        : [];
     public bool IsThreat(SeaTile tile) =>
         tile.Encounter.Kind is EncounterKind.Merchant or EncounterKind.Pirate or EncounterKind.Overlord ||
         tile.Encounter.Kind == EncounterKind.Fort && !IsOwnedIsland(tile.Id);
@@ -90,7 +110,6 @@ public sealed partial class Campaign
         (false, true) => ZoneControl.Overlord,
         _ => ZoneControl.Unclaimed
     };
-    public int Conquered => Enumerable.Range(0, SeaChart.Regions.Length).Count(region => ControlOf(region) == ZoneControl.Claimed);
     public bool IsCharted(int id) => Save.Revealed.Contains(id) || ControlOf(Chart.Tiles[id].Region) == ZoneControl.Claimed;
     public int Hull => (int)Math.Round(Ship.Hull * (1 + .18 * Level(UpgradeKind.Hull)));
     private double SpeedScale => 1 + .12 * Level(UpgradeKind.Rigging);
@@ -109,6 +128,9 @@ public sealed partial class Campaign
     {
         if (MovesLeft == 0 || Save.IncomingAttack.HasValue ||
             !Chart.Neighbors(Save.Position).Contains(destination)) return false;
+        var from = Chart.Tiles[Save.Position];
+        var to = Chart.Tiles[destination];
+        Save.ShipHeading = (int)Math.Round(Math.Atan2(to.Y - from.Y, to.X - from.X) * 180 / Math.PI);
         Save.Position = destination;
         Save.SailedToday++;
         Save.Report = null;
@@ -118,14 +140,16 @@ public sealed partial class Campaign
         return true;
     }
 
-    public void NextDay()
+    public int NextDay()
     {
-        if (Save.IncomingAttack.HasValue) return;
+        if (Save.IncomingAttack.HasValue) return 0;
         Save.Day++;
         Save.SailedToday = 0;
         var underway = Ships.OrderBy(ship => ship.Key).ToArray();
-        CollectTaxes();
+        var income = CollectTaxes();
+        UpdateCampaignProgress();
         AdvanceFleet(underway);
+        return income;
     }
 
     public bool Buy(CannonKind cannon)
@@ -144,7 +168,7 @@ public sealed partial class Campaign
 
     public bool Fit(DeckPosition position, CannonKind? cannon, bool barricade = false)
     {
-        if (!Ship.Contains(position)) return false;
+        if (!CanOutfit || !Ship.Contains(position)) return false;
         var current = MountAt(position);
         if (barricade && current?.Barricade != true && AvailableBarricades <= 0 ||
             cannon is { } kind && current?.Cannon != kind && Available(kind) <= 0) return false;
@@ -156,7 +180,7 @@ public sealed partial class Campaign
 
     public bool MoveMount(DeckPosition source, DeckPosition destination)
     {
-        if (source == destination || !Ship.Contains(source) || !Ship.Contains(destination)) return false;
+        if (!CanOutfit || source == destination || !Ship.Contains(source) || !Ship.Contains(destination)) return false;
         var mounts = Loadout.Mounts;
         var sourceIndex = mounts.FindIndex(mount => mount.Position == source);
         if (sourceIndex < 0) return false;
@@ -168,7 +192,7 @@ public sealed partial class Campaign
 
     public bool Assign(DeckPosition position, int? pirate)
     {
-        if (MountAt(position) is not { Cannon: not null } mount ||
+        if (!CanOutfit || MountAt(position) is not { Cannon: not null } mount ||
             pirate is { } id && !Loadout.Crew.Contains(id)) return false;
         for (var index = 0; index < Loadout.Mounts.Count; index++)
         {
@@ -181,6 +205,7 @@ public sealed partial class Campaign
 
     public void UnassignAll()
     {
+        if (!CanOutfit) return;
         for (var index = 0; index < Loadout.Mounts.Count; index++)
         {
             var mount = Loadout.Mounts[index];
@@ -188,28 +213,42 @@ public sealed partial class Campaign
         }
     }
 
-    public void ClearLayout() => Loadout.Mounts.Clear();
-
-    public bool Hire(int pirate)
+    public void ClearLayout()
     {
-        var recruit = Market?.Recruits.FirstOrDefault(card => card.Id == pirate);
-        if (recruit is null || Loadout.Crew.Contains(pirate) || !PayAtBasecamp(recruit.Cost)) return false;
+        if (CanOutfit) Loadout.Mounts.Clear();
+    }
+
+    public bool Hire(int pirate, int? replacement = null)
+    {
+        var recruit = AvailableRecruits.FirstOrDefault(card => card.Id == pirate);
+        if (recruit is null || !CanAddCrew(replacement) ||
+            !PayAtBasecamp(recruit.Cost)) return false;
+        if (replacement is { } id) RemoveCrew(id);
         Loadout.Crew.Add(pirate);
+        Loadout.HiredCrewRatings[pirate] = recruit.Overall;
         return true;
     }
 
-    public bool Commission(ShipKind ship)
-    {
-        if (Market?.Ship != ship || Loadout.Fleet.Contains(ship) || !PayAtBasecamp(Shipyard.GetShip(ship).Cost)) return false;
-        Loadout.Fleet.Add(ship);
-        return SwitchShip(ship);
-    }
+    public bool Commission(ShipKind ship, IReadOnlyCollection<int>? releasedCrew = null) =>
+        Market?.Ship == ship && !Loadout.Fleet.Contains(ship) && ChangeShip(ship, releasedCrew, purchase: true);
 
-    public bool SwitchShip(ShipKind ship)
+    public bool SwitchShip(ShipKind ship, IReadOnlyCollection<int>? releasedCrew = null) =>
+        Loadout.Fleet.Contains(ship) && ChangeShip(ship, releasedCrew, purchase: false);
+
+    public int CrewToRelease(ShipKind ship) => Math.Max(0, Loadout.Crew.Count - Shipyard.GetShip(ship).CrewCapacity);
+
+    private bool ChangeShip(ShipKind ship, IReadOnlyCollection<int>? releasedCrew, bool purchase)
     {
-        if (!AtBasecamp || !Loadout.Fleet.Contains(ship)) return false;
+        if (!AtBasecamp || ship == Loadout.Ship || (releasedCrew?.Count ?? 0) != CrewToRelease(ship)) return false;
+        if (releasedCrew is not null && (releasedCrew.Distinct().Count() != releasedCrew.Count ||
+            releasedCrew.Any(id => !Loadout.Crew.Contains(id)))) return false;
+        var spec = Shipyard.GetShip(ship);
+        if (purchase && !PayAtBasecamp(spec.Cost)) return false;
+        if (releasedCrew is not null)
+            foreach (var id in releasedCrew) RemoveCrew(id);
+        if (purchase) Loadout.Fleet.Add(ship);
         Loadout.Ship = ship;
-        Loadout.Mounts.RemoveAll(mount => !Ship.Contains(mount.Position));
+        Loadout.Mounts.RemoveAll(mount => !spec.Contains(mount.Position));
         return true;
     }
 
@@ -220,15 +259,17 @@ public sealed partial class Campaign
         return true;
     }
 
-    public void Resolve(Battle battle)
+    public void Resolve(Battle battle, Random? recruitmentRandom = null)
     {
         var targetTile = BattleTarget;
-        if (battle.Result == BattleResult.InProgress || battle.Encounter != targetTile.Encounter) return;
+        if (battle.Settled || battle.Result == BattleResult.InProgress || battle.Encounter != targetTile.Encounter) return;
+        battle.Settled = true;
         Save.IncomingAttack = null;
 
         if (battle.Result == BattleResult.Defeat)
         {
             var loss = (Save.Gold + 4) / 5;
+            battle.DoubloonsLost = loss;
             // Merchant loot already recovered stays aboard, even if the raid ends in defeat.
             Save.Gold += battle.Loot - loss;
             Save.Position = Save.BaseCamp;
@@ -248,12 +289,19 @@ public sealed partial class Campaign
             Save.BossPositions.Remove(targetTile.Region);
         }
         else Save.Cleared.Add(targetTile.Id);
+        if (target.Kind is EncounterKind.Fort or EncounterKind.Overlord)
+        {
+            RecordSecuredRegion(targetTile.Region);
+            UpdateCampaignProgress();
+        }
         if (target.Kind == EncounterKind.Fort) Save.BaseCamp = targetTile.Id;
+        if (Save.MercyOffer is null)
+            battle.MercyOffer = Save.MercyOffer = RollMercyOffer(battle, recruitmentRandom ?? Random.Shared);
         Save.Report = target.Kind switch
         {
             EncounterKind.Merchant => new("Raid complete", $"Recovered {battle.Loot} doubloons from {target.Name}."),
-            EncounterKind.Fort when target.RevoltLevel > 0 => new("Island reclaimed", $"+{target.Reward} doubloons. {target.Name} can pay taxes again tomorrow."),
-            EncounterKind.Fort => new("Island captured", $"+{target.Reward} doubloons. {target.Name} is your new basecamp."),
+            EncounterKind.Fort when target.RevoltLevel > 0 => new("Port reclaimed", $"+{target.Reward} doubloons. {target.Name} can pay taxes again tomorrow."),
+            EncounterKind.Fort => new("Port captured", $"+{target.Reward} doubloons. {target.Name} is your new basecamp."),
             EncounterKind.Overlord when ControlOf(targetTile.Region) == ZoneControl.Claimed =>
                 new("Region conquered", $"{SeaChart.Regions[targetTile.Region].Name} flies your flag. +{target.Reward} doubloons."),
             EncounterKind.Overlord =>
@@ -264,8 +312,20 @@ public sealed partial class Campaign
 
     private void Reveal()
     {
-        foreach (var id in Chart.WaterTiles)
-            if (SeaChart.Distance(id, Save.Position) <= 4) Save.Revealed.Add(id);
+        const int sight = 4;
+        var row = Save.Position / SeaChart.Columns;
+        var column = Save.Position % SeaChart.Columns;
+        for (var y = Math.Max(0, row - sight); y <= Math.Min(SeaChart.Rows - 1, row + sight); y++)
+        {
+            var width = sight - Math.Abs(row - y);
+            for (var x = Math.Max(0, column - width); x <= Math.Min(SeaChart.Columns - 1, column + width); x++)
+                Save.Revealed.Add(y * SeaChart.Columns + x);
+        }
+    }
+
+    private void RecordSecuredRegion(int region)
+    {
+        if (ControlOf(region) == ZoneControl.Claimed) Save.SecuredRegions.Add(region);
     }
 
     private bool PayAtBasecamp(int cost)

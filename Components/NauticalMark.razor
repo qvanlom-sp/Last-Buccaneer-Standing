@@ -1,0 +1,37 @@
+<g class="nautical-mark @Kind" aria-hidden="true">
+    @switch (Kind)
+    {
+        case "anchor":
+            <circle cx="0" cy="-6" r="2.2" />
+            <path d="M0-4V8M-4-1h8M-7 2a7 6 0 0 0 14 0M-8 4l1-2 2 1M8 4 7 2 5 3" />
+            break;
+        case "ship":
+            <path class="mark-solid" d="M-9-3-4-5H2Q6-4 8 0L11 0 8 1Q5 5-3 5L-9 3Z" />
+            <path class="mark-detail" d="M-5-2v4m4-5v6m4-4v2" />
+            break;
+        case "merchant":
+            <path d="M-6 4h12l-2 2h-8Zm6-10v9m0-8 4 6H0M-1-3l-3 4h3" />
+            break;
+        case "pirate":
+            <path d="M-5-4 5 5m0-9-10 9M-5-4h2m-2 0v2M5-4H3m2 0v2M-6 3l3 3m9-3L3 6" />
+            break;
+        case "overlord":
+            <path class="mark-solid skull-fill" fill-rule="evenodd"
+                  d="M0-6C-3.6-6-6-3.8-6-.4c0 2 1.1 3.2 2.8 3.7V6h6.4V3.3C4.9 2.8 6 1.6 6-.4 6-3.8 3.6-6 0-6ZM-4.6-.8q.1-1.6 1.8-1.6t1.8 1.6q0 1.4-1.8 1.4t-1.8-1.4Zm5.6 0q.1-1.6 1.8-1.6t1.8 1.6q0 1.4-1.8 1.4T1-.8ZM0 .8l-1 1.7h2ZM-1.6 4v2h.8V4Zm2.4 0v2h.8V4Z" />
+            break;
+        case "port":
+            <path class="mark-solid port-home" fill-rule="evenodd" d="M0-6.3 6.2-1.1 5.2.2 4.4-.5v5.8H-4.4V-.5l-.8.7-1-1.3ZM-1.15 2.1v3.2h2.3V2.1Z" />
+            break;
+        case "revolt":
+            <path d="M0-6 6 5H-6Zm0 3v3m0 2h.01" />
+            break;
+        case "center":
+            <circle r="4.5" />
+            <path d="M0-8v5m0 6v5m-8-8h5m6 0h5" />
+            break;
+    }
+</g>
+
+@code {
+    [Parameter, EditorRequired] public string Kind { get; set; } = "";
+}

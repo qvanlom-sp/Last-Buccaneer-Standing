@@ -2,25 +2,27 @@
 @implements IAsyncDisposable
 
 <section @ref="player" class="music-player" aria-label="Game music">
-    @if (Doubloons is { } gold)
-    {
-        <div class="music-bank"><span>Doubloons</span><strong>@gold.ToString("N0")</strong></div>
-    }
+    <div class="music-bank">
+        @if (Doubloons is { } gold)
+        {
+            <div class="doubloon-count"><span>Doubloons</span><strong>@gold.ToString("N0")</strong></div>
+        }
+        @Navigation
+    </div>
     <div class="music-now">
         <span>Now playing</span>
         <strong data-track aria-live="polite">Loading music…</strong>
     </div>
     <div class="music-controls">
         <button type="button" class="button music-start" data-start>Start music</button>
-        <label class="music-volume">
-            <span>Volume</span>
-            <input type="range" min="0" max="100" value="35" data-music-volume aria-label="Music volume" />
-        </label>
-        <button type="button" class="button" data-mute aria-label="Mute music" aria-pressed="false">Mute</button>
         <button type="button" class="button" data-skip aria-label="Skip track">Skip</button>
         <details class="audio-settings" @ref="settings">
             <summary class="button">Settings</summary>
             <div class="audio-settings-panel">
+                <label>
+                    <span>Music volume</span>
+                    <input type="range" min="0" max="100" value="35" data-music-volume />
+                </label>
                 <label>
                     <span>Sound effects volume</span>
                     <input type="range" min="0" max="100" value="60" data-effect-volume />
@@ -29,17 +31,23 @@
             </div>
         </details>
     </div>
+    <div class="tax-notice" role="status">
+        @if (TaxIncome is { } income) { <span>@($"+{income:N0} doubloons from taxes")</span> }
+    </div>
     <audio preload="none"></audio>
 </section>
 
 @code {
     [Parameter] public int? Doubloons { get; set; }
+    [Parameter] public int? TaxIncome { get; set; }
+    [Parameter] public RenderFragment? Navigation { get; set; }
     private ElementReference player;
     private ElementReference settings;
     private IJSObjectReference? module;
     private IJSObjectReference? controls;
     private IJSObjectReference? effectModule;
     private IJSObjectReference? effectControls;
+
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

@@ -1,0 +1,34 @@
+<div class="crew-dismissal">
+    <label>
+        <span>Crewmate to dismiss</span>
+        <select @bind="selectedId">
+            <option value="0">Choose a crewmate</option>
+            @foreach (var id in Game.Loadout.Crew)
+            {
+                var card = Game.GetPirate(id);
+                <option value="@id">@card.Name (@card.Overall)</option>
+            }
+        </select>
+    </label>
+    <div class="mercy-actions">
+        <button type="button" class="button" disabled="@(!HasSelection)" @onclick="() => Dismiss(false)">@($"Release with honor{Suffix}")</button>
+        <button type="button" class="button danger" disabled="@(!HasSelection)" @onclick="() => Dismiss(true)">@($"Walk the plank{Suffix}")</button>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Campaign Game { get; set; } = default!;
+    [Parameter, EditorRequired] public EventCallback<CrewDeparture> OnDismiss { get; set; }
+    [Parameter] public string? Suffix { get; set; }
+
+    private int selectedId;
+    private bool HasSelection => Game.Loadout.Crew.Contains(selectedId);
+
+    private Task Dismiss(bool plank)
+    {
+        if (!HasSelection) return Task.CompletedTask;
+        var departure = new CrewDeparture(selectedId, plank);
+        selectedId = 0;
+        return OnDismiss.InvokeAsync(departure);
+    }
+}

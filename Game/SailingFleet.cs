@@ -10,6 +10,8 @@ public sealed partial class Campaign
         ["The Ashen Wake", "The Black Squall", "The Bone Compass", "The Drowned Banner", "The Night Corsair", "The Riven Mast"];
 
     private Dictionary<int, Encounter> Ships => Save.SailingShips!;
+    public IEnumerable<int> ChartSites => Chart.Capitals.Concat(Ships.Keys)
+        .Concat(Enumerable.Range(1, SeaChart.Regions.Length - 1).Where(HasActiveOverlord).Select(BossPosition));
 
     private void InitializeFleet()
     {
@@ -107,8 +109,8 @@ public sealed partial class Campaign
         }
 
         ReactToPlayer();
-        SpawnShip(EncounterKind.Merchant, 52, 14, TraderNames, random);
-        SpawnShip(EncounterKind.Pirate, 21, 9, RaiderNames, random);
+        SpawnShip(EncounterKind.Merchant, 82, SeaChart.Regions.Length * 3, TraderNames, random);
+        SpawnShip(EncounterKind.Pirate, 35, SeaChart.Regions.Length + 8, RaiderNames, random);
     }
 
     private void MoveShip(int position, int next, Encounter ship)
@@ -127,7 +129,7 @@ public sealed partial class Campaign
         if (berths.Length == 0) return;
         var berth = Chart.Tiles[berths[random.Next(berths.Length)]];
         var name = names[random.Next(names.Length)];
-        var reward = kind == EncounterKind.Merchant ? 0 : 70 + berth.Region * 30;
+        var reward = kind == EncounterKind.Merchant ? 0 : 70 + SeaChart.Difficulty(berth.Region) * 30;
         Ships.Add(berth.Id, new(kind, name, reward, SeaChart.Difficulty(berth.Region)));
     }
 
@@ -141,6 +143,6 @@ public sealed partial class Campaign
     private static bool IsMobileShip(EncounterKind kind) => kind is EncounterKind.Merchant or EncounterKind.Pirate;
 
     private static Encounter RebelCrew(SeaTile island, IslandLedger ledger) =>
-        new(EncounterKind.Pirate, $"{island.Encounter.Name} rebels", 45 + island.Region * 20 + ledger.Revolts * 10,
+        new(EncounterKind.Pirate, $"{island.Encounter.Name} rebels", 45 + SeaChart.Difficulty(island.Region) * 20 + ledger.Revolts * 10,
             SeaChart.Difficulty(island.Region), ledger.Revolts, island.Id);
 }

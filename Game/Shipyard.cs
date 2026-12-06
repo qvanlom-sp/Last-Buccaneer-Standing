@@ -3,7 +3,7 @@ namespace Blackwake.Game;
 public enum ShipKind { Sloop, Brigantine, Frigate, Galleon }
 
 public sealed record ShipSpec(ShipKind Kind, string Name, string Class, int Columns, int Rows, int Decks,
-    int Hull, int Speed, int Moves, int Cost)
+    int Hull, int Speed, int Moves, int Cost, int CrewCapacity)
 {
     public bool Contains(DeckPosition cell) =>
         cell.Column >= 0 && cell.Column < Columns &&
@@ -27,15 +27,22 @@ public sealed class Loadout
     public ShipKind Ship { get; set; }
     public List<ShipKind> Fleet { get; set; } = [ShipKind.Sloop];
     public List<int> Crew { get; set; } = [1, 2];
+    public Dictionary<int, int> HiredCrewRatings { get; set; } = [];
+    public List<PirateCard> MercyRecruits { get; set; } = [];
     public List<DeckMount> Mounts { get; set; } = [];
     public int Barricades { get; set; }
 }
 
 public sealed record PirateCard(int Id, string Name, string Bio, int Swiftness, int Accuracy, int Cost)
 {
-    public decimal Overall => (Swiftness + Accuracy) / 2m;
-    public float ReloadScale => 1.38f - .68f * Swiftness / 100;
-    public float AimSpread => .105f * (1 - Accuracy / 100f);
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? PortraitDesign { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int Overall => (Swiftness + Accuracy) / 2;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public float ReloadScale => 1.84f - 1.2f * Swiftness / 100;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public float AimSpread => .18f * (1 - Accuracy / 100f);
 }
 
 public sealed record BasecampMarket(ShipKind Ship, PirateCard[] Recruits);
@@ -47,16 +54,16 @@ public static class Shipyard
 
     private static readonly ShipSpec[] Ships =
     [
-        new(ShipKind.Sloop, "The Cutlass", "Sloop", 2, 3, 1, 130, 190, 16, 0),
-        new(ShipKind.Brigantine, "The Brazen Wake", "Brigantine", 2, 4, 2, 180, 165, 14, 175),
-        new(ShipKind.Frigate, "The Gilded Tempest", "Frigate", 3, 5, 2, 240, 145, 12, 315),
-        new(ShipKind.Galleon, "The Widow's Due", "Galleon", 3, 6, 3, 330, 122, 10, 465)
+        new(ShipKind.Sloop, "The Cutlass", "Sloop", 2, 3, 1, 130, 190, 16, 0, 4),
+        new(ShipKind.Brigantine, "The Brazen Wake", "Brigantine", 2, 4, 2, 180, 165, 14, 175, 7),
+        new(ShipKind.Frigate, "The Gilded Tempest", "Frigate", 3, 5, 2, 240, 145, 12, 315, 10),
+        new(ShipKind.Galleon, "The Widow's Due", "Galleon", 3, 6, 3, 330, 122, 10, 465, 14)
     ];
 
     private static readonly PirateCard[] Starters =
     [
-        new(1, "Nell Flint", "A dockside gunner with a quick hand on the ramrod.", 58, 62, 0),
-        new(2, "Tom Rook", "A former lookout who waits for a clean shot.", 49, 68, 0)
+        new(1, "Nell Flint", "A dockhand learning to work a gun under fire.", 25, 31, 0),
+        new(2, "Tom Rook", "A former lookout who has barely fired a cannon.", 34, 25, 0)
     ];
 
     private static readonly BasecampMarket[] Markets =
@@ -95,5 +102,21 @@ public static class Shipyard
     public static ShipSpec GetShip(ShipKind kind) => Ships[(int)kind];
     public static PirateCard GetPirate(int id) => Pirates[id];
     public static BasecampMarket GetMarket(SeaTile port) =>
-        Markets[port.Region];
+        Markets[SeaChart.Regions[port.Region].Market];
+
+    internal static IEnumerable<PirateCard> ScaleRecruits(PirateCard[] roster, int portsOwned)
+    {
+        var earned = Math.Max(0, portsOwned - 1);
+        var midpoint = 33 + (42 * earned + 5) / 10;
+        int[] offsets = roster.Length == 3 ? [-2, 0, 2] : [-2, -1, 1, 2];
+        for (var index = 0; index < roster.Length; index++)
+            yield return WithRating(roster[index], Math.Min(100, midpoint + offsets[index]));
+    }
+
+    internal static PirateCard WithRating(PirateCard card, int rating)
+    {
+        var room = Math.Min(rating, 100 - rating);
+        var specialty = Math.Clamp((card.Swiftness - card.Accuracy) / 2, -room, room);
+        return card with { Swiftness = rating + specialty, Accuracy = rating - specialty };
+    }
 }

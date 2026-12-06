@@ -1,0 +1,175 @@
+@implements IDisposable
+
+<dialog class="panel port-shop" @ref="dialog" aria-labelledby="port-shop-title">
+    <header class="panel-heading">
+        <div><p class="eyebrow">@Game.Here.Encounter.Name</p><h2 id="port-shop-title">Port shop</h2></div>
+        <strong class="port-shop-balance" aria-live="polite">@Game.Save.Gold.ToString("N0") doubloons</strong>
+        <form method="dialog"><button class="button" autofocus>Close shop</button></form>
+    </header>
+    <nav class="game-nav" aria-label="Shop departments">
+        <button class="nav-tab @(department == Department.Equipment ? "selected" : null)"
+                aria-pressed="@(department == Department.Equipment)" @onclick="() => ShowDepartment(Department.Equipment)">Equipment</button>
+        <button class="nav-tab @(department == Department.Crew ? "selected" : null)"
+                aria-pressed="@(department == Department.Crew)" @onclick="() => ShowDepartment(Department.Crew)">Crew</button>
+        <button class="nav-tab @(department == Department.Ships ? "selected" : null)"
+                aria-pressed="@(department == Department.Ships)" @onclick="() => ShowDepartment(Department.Ships)">Ships &amp; upgrades</button>
+    </nav>
+    <div class="port-shop-content">
+    @if (department == Department.Equipment)
+    {
+        @foreach (var kind in Enum.GetValues<CannonKind>())
+        {
+            var spec = Campaign.Cannons[(int)kind];
+            <div class="shop-row port-equipment">
+                <EquipmentIcon Cannon="kind" />
+                <div><strong>@spec.Name</strong><small>@spec.Description · @Game.Available(kind) in reserve</small></div>
+                <button class="button" disabled="@(Game.Save.Gold < spec.Cost)" @onclick="() => Change(Game.Buy(kind))"
+                        aria-label="Buy @spec.Name for @spec.Cost doubloons">@spec.Cost</button>
+            </div>
+        }
+        <div class="shop-row port-equipment">
+            <EquipmentIcon Barricade="true" />
+            <div><strong>Barricade</strong><small>Blocks incoming shots · @Game.AvailableBarricades in reserve</small></div>
+            <button class="button" disabled="@(Game.Save.Gold < Shipyard.BarricadeCost)" @onclick="() => Change(Game.BuyBarricade())"
+                    aria-label="Buy barricade for @Shipyard.BarricadeCost doubloons">@Shipyard.BarricadeCost</button>
+        </div>
+        <p class="mount-note">Purchases go into reserve. Fit them in the outfitter.</p>
+    }
+    else if (department == Department.Ships && pendingShip is { } choice)
+    {
+        <CrewReleasePlan Game="Game" Ship="Shipyard.GetShip(choice.Kind)" Required="Game.CrewToRelease(choice.Kind)"
+                         Action="@(choice.Purchase ? "buy" : "switch")"
+                         Confirmed="crew => CompleteShipChange(choice.Kind, choice.Purchase, crew)"
+                         Cancelled="() => pendingShip = null" />
+    }
+    else if (department == Department.Ships)
+    {
+        <div class="market-columns">
+            <section>
+                <h3>Your fleet</h3>
+                @foreach (var kind in Game.Loadout.Fleet)
+                {
+                    var ship = Shipyard.GetShip(kind);
+                    <div class="shop-row" @key="kind">
+                        <div><strong>@ship.Name</strong><small>@ShipDetails(ship)</small></div>
+                        <button class="button" disabled="@(Game.Ship.Kind == kind)"
+                                aria-label="@(Game.Ship.Kind == kind ? $"Active ship {ship.Name}" : $"Switch to {ship.Name}")"
+                                @onclick="() => UseShip(kind, false)">@(Game.Ship.Kind == kind ? "Active" : "Switch")</button>
+                    </div>
+                }
+                @if (Game.Market is { } shipMarket && !Game.Loadout.Fleet.Contains(shipMarket.Ship))
+                {
+                    var ship = Shipyard.GetShip(shipMarket.Ship);
+                    <h3 class="market-heading">Local shipwright</h3>
+                    <div class="shop-row">
+                        <div><strong>@ship.Name</strong><small>@ShipDetails(ship)</small></div>
+                        <button class="button" disabled="@(Game.Save.Gold < ship.Cost)"
+                                @onclick="() => UseShip(ship.Kind, true)" aria-label="Buy @ship.Name for @ship.Cost doubloons">@ship.Cost</button>
+                    </div>
+                }
+                <p class="mount-note">Equipment that fits moves to the new ship. Gear outside its grid goes into reserve.
+                    If your crew exceeds the new ship’s capacity, choose whom to release before switching.</p>
+            </section>
+            <section>
+                <h3>Fleet upgrades</h3>
+                @foreach (var kind in Enum.GetValues<UpgradeKind>())
+                {
+                    var spec = Campaign.Improvements[(int)kind];
+                    var level = Game.Level(kind);
+                    var cost = Game.UpgradeCost(kind);
+                    <div class="shop-row">
+                        <div><strong>@spec.Name <span class="level">@level/@Campaign.MaxUpgrade</span></strong><small>@spec.Description</small></div>
+                        <button class="button" disabled="@(Game.Save.Gold < cost || level >= Campaign.MaxUpgrade)"
+                                @onclick="() => Change(Game.Upgrade(kind))"
+                                aria-label="Upgrade @spec.Name for @cost doubloons">@(level >= Campaign.MaxUpgrade ? "Max" : cost.ToString())</button>
+                    </div>
+                }
+            </section>
+        </div>
+    }
+    else if (Game.AtBasecamp)
+    {
+        var recruits = Game.AvailableRecruits.ToArray();
+        <p>@Game.Loadout.Crew.Count / @Game.Ship.CrewCapacity crew aboard</p>
+        @if (Game.Loadout.Crew.Count > Game.Ship.CrewCapacity)
+        {
+            <p>Dismiss crewmates in the outfitter until your roster fits this ship.</p>
+        }
+        if (recruits.Length == 0)
+        {
+            <p>Everyone here has joined your crew.</p>
+        }
+        <div class="market-recruits">
+            @foreach (var recruit in recruits)
+            {
+                <PirateCardView @key="recruit.Id" Card="recruit">
+                    @if (!Game.CrewFull)
+                    {
+                        <button class="button" disabled="@(Game.Save.Gold < recruit.Cost)"
+                                @onclick="() => Change(Game.Hire(recruit.Id))"
+                                aria-label="Hire @recruit.Name for @recruit.Cost doubloons">Hire · @recruit.Cost</button>
+                    }
+                    @if (Game.Loadout.Crew.Count > 0 && Game.Loadout.Crew.Count <= Game.Ship.CrewCapacity && Game.Save.Gold >= recruit.Cost)
+                    {
+                        <details class="crew-management">
+                            <summary>Replace a crewmate · @recruit.Cost doubloons</summary>
+                            <CrewDismissal Game="Game" OnDismiss="departure => Replace(recruit.Id, departure)" Suffix=" and hire" />
+                        </details>
+                    }
+                </PirateCardView>
+            }
+        </div>
+    }
+    </div>
+</dialog>
+
+@code {
+    [Parameter, EditorRequired] public Campaign Game { get; set; } = default!;
+    [Parameter, EditorRequired] public IJSObjectReference Browser { get; set; } = default!;
+    [Parameter] public EventCallback Changed { get; set; }
+    [Parameter] public EventCallback<bool> OnCrewDeparture { get; set; }
+    [Parameter] public EventCallback Closed { get; set; }
+
+    private enum Department { Equipment, Crew, Ships }
+    private Department department;
+    private (ShipKind Kind, bool Purchase)? pendingShip;
+    private ElementReference dialog;
+    private DotNetObjectReference<PortShop>? callback;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        callback = DotNetObjectReference.Create(this);
+        await Browser.InvokeVoidAsync("showPortShop", dialog, callback);
+    }
+
+    [JSInvokable] public Task OnDialogClosed() => Closed.InvokeAsync();
+    public void Dispose() => callback?.Dispose();
+
+    private void ShowDepartment(Department next)
+    {
+        department = next;
+        pendingShip = null;
+    }
+
+    private Task UseShip(ShipKind kind, bool buy)
+    {
+        if (Game.CrewToRelease(kind) == 0) return CompleteShipChange(kind, buy, []);
+        pendingShip = (kind, buy);
+        return Task.CompletedTask;
+    }
+
+    private Task CompleteShipChange(ShipKind kind, bool buy, IReadOnlyCollection<int> releasedCrew)
+    {
+        var changed = buy ? Game.Commission(kind, releasedCrew) : Game.SwitchShip(kind, releasedCrew);
+        if (!changed) return Task.CompletedTask;
+        pendingShip = null;
+        return releasedCrew.Count == 0 ? Changed.InvokeAsync() : OnCrewDeparture.InvokeAsync(false);
+    }
+
+    private Task Change(bool changed) => changed ? Changed.InvokeAsync() : Task.CompletedTask;
+    private Task Replace(int recruitId, CrewDeparture departure) =>
+        Game.Hire(recruitId, departure.PirateId) ? OnCrewDeparture.InvokeAsync(departure.WalkPlank) : Task.CompletedTask;
+    private static string ShipDetails(ShipSpec ship) =>
+        $"{ship.Class} · {ship.Columns}×{ship.Rows}×{ship.Decks} grid · {ship.CrewCapacity} crew · {ship.Hull} base HP · {ship.Speed} base speed";
+}

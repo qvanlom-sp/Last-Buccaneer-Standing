@@ -1,6 +1,6 @@
-import { playEffects } from "./battle-audio.js";
+import { playEffects, playTaxSound } from "./battle-audio.js";
 
-const saveKey = `blackwake:campaign:caribbean:${new URL(".", import.meta.url).pathname}`;
+const saveKey = `blackwake:campaign:atlantic:${new URL(".", import.meta.url).pathname}`;
 
 export function load() {
     return localStorage.getItem(saveKey);
@@ -8,6 +8,19 @@ export function load() {
 
 export function save(json) {
     localStorage.setItem(saveKey, json);
+}
+
+export function crewDeparture(walkPlank) {
+    playEffects([walkPlank ? "plank" : "honor"]);
+}
+
+export function taxCollected() {
+    void playTaxSound();
+}
+
+export function showPortShop(dialog, dotnet) {
+    dialog.addEventListener("close", () => void dotnet.invokeMethodAsync("OnDialogClosed"), { once: true });
+    dialog.showModal();
 }
 
 export function steering(arena, dotnet) {

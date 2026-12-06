@@ -6,7 +6,6 @@ export function mount(player) {
     const audio = player.querySelector("audio");
     const title = player.querySelector("[data-track]");
     const volume = player.querySelector("[data-music-volume]");
-    const mute = player.querySelector("[data-mute]");
     const skip = player.querySelector("[data-skip]");
     const start = player.querySelector("[data-start]");
     const listeners = new AbortController();
@@ -25,8 +24,7 @@ export function mount(player) {
     audio.volume = .5;
     const supportsVolume = audio.volume === .5;
 
-    volume.value = Number.isFinite(preferences.volume) ? preferences.volume : 35;
-    audio.muted = preferences.muted === true;
+    volume.value = preferences.muted === true ? 0 : Number.isFinite(preferences.volume) ? preferences.volume : 35;
 
     function applyVolume() {
         const level = Number(volume.value) / 100;
@@ -34,14 +32,9 @@ export function mount(player) {
         else audio.volume = level;
     }
 
-    function updateMuteButton() {
-        mute.setAttribute("aria-pressed", String(audio.muted));
-        mute.textContent = audio.muted ? "Unmute" : "Mute";
-    }
-
     function savePreferences() {
         try {
-            localStorage.setItem(preferencesKey, JSON.stringify({ volume: Number(volume.value), muted: audio.muted }));
+            localStorage.setItem(preferencesKey, JSON.stringify({ volume: Number(volume.value) }));
         } catch { /* Keep the current settings for this session. */ }
     }
 
@@ -80,22 +73,15 @@ export function mount(player) {
     }
 
     applyVolume();
-    updateMuteButton();
     if (!playlist.length) {
         title.textContent = "No tracks in the queue";
-        volume.disabled = mute.disabled = skip.disabled = true;
+        volume.disabled = skip.disabled = true;
         start.hidden = true;
-        return { dispose() {} };
+        return { dispose: () => listeners.abort() };
     }
 
     volume.addEventListener("input", applyVolume, options);
     volume.addEventListener("change", savePreferences, options);
-    mute.addEventListener("click", () => {
-        audio.muted = !audio.muted;
-        updateMuteButton();
-        savePreferences();
-        if ((!started || (!supportsVolume && !context)) && !audio.error) play(true);
-    }, options);
     skip.addEventListener("click", () => {
         failedTracks = 0;
         advance(true);
@@ -111,7 +97,7 @@ export function mount(player) {
 
     function startOnInteraction(event) {
         if ((started && (supportsVolume || context)) || audio.error || !event.isTrusted ||
-            event.target.closest?.("[data-start], [data-mute], [data-skip]")) return;
+            event.target.closest?.("[data-start], [data-skip]")) return;
         if (event.type === "keydown" && (event.altKey || event.ctrlKey || event.metaKey ||
             !["Enter", " ", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key))) return;
         play(true);

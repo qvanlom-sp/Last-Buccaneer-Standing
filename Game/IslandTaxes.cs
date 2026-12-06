@@ -16,7 +16,7 @@ public static class IslandTaxes
     public const int DefaultRate = 9;
     public const int MaximumRate = 30;
     public static int DailyEstimate(SeaTile island, int rate) =>
-        ((island.Region switch { 0 => 90, 1 => 145, 2 => 225, _ => 340 }) * rate + 50) / 100;
+        ((island.Region == 0 ? 90 : 115 + SeaChart.Difficulty(island.Region) * 65) * rate + 50) / 100;
 }
 
 public sealed partial class Campaign
@@ -28,13 +28,20 @@ public sealed partial class Campaign
     public bool IsInRevolt(int id) =>
         !IsOwnedIsland(id) && GetIslandLedger(id) is { Revolts: > 0 };
     public IslandLedger? GetIslandLedger(int id) => Save.IslandLedgers.GetValueOrDefault(id);
-    public int GetTaxRate(int id) => GetIslandLedger(id)?.TaxRate ?? IslandTaxes.DefaultRate;
+    public int GetTaxRate(int id) => GetIslandLedger(id)?.TaxRate ?? Save.UniversalTaxRate;
     public bool PaysHalfTax(int id) => IsOwnedIsland(id) && HasActiveOverlord(Chart.Tiles[id].Region);
 
     public void SetTaxRate(int id, int rate)
     {
         if (!IsOwnedIsland(id) && !IsInRevolt(id)) return;
-        EnsureLedger(id).TaxRate = Math.Clamp(rate, 0, IslandTaxes.MaximumRate);
+        var clamped = Math.Clamp(rate, 0, IslandTaxes.MaximumRate);
+        EnsureLedger(id).TaxRate = clamped == Save.UniversalTaxRate ? null : clamped;
+    }
+
+    public void SetUniversalTaxRate(int rate)
+    {
+        Save.UniversalTaxRate = Math.Clamp(rate, 0, IslandTaxes.MaximumRate);
+        foreach (var ledger in Save.IslandLedgers.Values) ledger.TaxRate = null;
     }
 
     public int RevoltChance(int id)
@@ -54,8 +61,7 @@ public sealed partial class Campaign
     private void MigrateTaxRates()
     {
         if (Save.TaxRate is not { } legacyRate) return;
-        foreach (var island in TaxIslands)
-            EnsureLedger(island.Id).TaxRate ??= Math.Clamp(legacyRate, 0, IslandTaxes.MaximumRate);
+        Save.UniversalTaxRate = Math.Clamp(legacyRate, 0, IslandTaxes.MaximumRate);
         Save.TaxRate = null;
     }
 
@@ -74,7 +80,7 @@ public sealed partial class Campaign
 
     private bool IsBasecamp(SeaTile tile) => IsOwnedIsland(tile.Id);
 
-    private void CollectTaxes()
+    private int CollectTaxes()
     {
         var random = new Random(unchecked(Save.Seed * 397 ^ Save.Day));
         List<string> revolts = [];
@@ -109,10 +115,11 @@ public sealed partial class Campaign
         if (revolts.Count > 0)
         {
             var names = string.Join(", ", revolts);
-            var income = collected ? $" Other islands paid {total} doubloons." : "";
-            Save.Report = new("Island revolt", $"{names} stopped paying taxes. Reclaim each island to restore its income.{income}");
+            var income = collected ? $" Other ports paid {total} doubloons." : "";
+            Save.Report = new("Port revolt", $"{names} stopped paying taxes. Reclaim each port to restore its income.{income}");
         }
-        else if (collected) Save.Report = new("Island taxes", $"Your islands paid {total} doubloons.");
+        else Save.Report = null;
+        return total;
     }
 
     private void Revolt(SeaTile island, IslandLedger ledger)

@@ -3,6 +3,35 @@
 @inject IJSRuntime JS
 @implements IAsyncDisposable
 
+@if (showResult)
+{
+    <section class="panel battle-result" aria-labelledby="battle-result-title">
+        <div class="result-summary" role="status">
+            <p class="eyebrow">@Fight.Encounter.Name</p>
+            <h2 id="battle-result-title" @ref="resultHeading" tabindex="-1">@(Fight.Result == BattleResult.Victory ? "Victory" : Fight.Retreated ? "Retreated" : "Defeat")</h2>
+            <p class="battle-outcome">@OutcomeMessage</p>
+            @if (Fight.Result == BattleResult.Victory)
+            {
+                <strong class="battle-prize">+@Fight.Prize.ToString("N0") doubloons</strong>
+            }
+            else
+            {
+                <strong class="battle-prize battle-loss">@($"−{Fight.DoubloonsLost:N0} doubloons")</strong>
+                @if (Fight.Loot > 0) { <p>@Fight.Loot.ToString("N0") doubloons recovered from cargo.</p> }
+            }
+        </div>
+        @if (Fight.MercyOffer is { } recruit)
+        {
+            <MercyChoice Card="recruit" Game="Game" Answer="OnMercyAnswer" TrimCrew="OnDismissCrew" />
+        }
+        else
+        {
+            <button type="button" class="button primary" @onclick="OnFinished">Return to sea chart</button>
+        }
+    </section>
+}
+else
+{
 <section class="panel battle-panel" aria-labelledby="battle-heading">
     <div class="panel-heading">
         <div>
@@ -17,7 +46,6 @@
             <strong>@Fight.Player.Ship.Name · @Math.Ceiling(Fight.Player.Hull) / @Fight.Player.MaxHull</strong>
             <progress value="@Fight.Player.Hull" max="@Fight.Player.MaxHull" aria-label="Your hull"></progress>
         </div>
-        <span role="status">@Fight.Notice</span>
         <div class="hull-status hostile">
             <strong>@(Fight.IsFort ? "Fort" : "Enemy hull") · @Math.Ceiling(Fight.Enemy.Hull) / @Fight.Enemy.MaxHull</strong>
             <progress value="@Fight.Enemy.Hull" max="@Fight.Enemy.MaxHull" aria-label="Enemy hull"></progress>
@@ -35,6 +63,9 @@
                 if (gate.Destroyed) continue;
                 <g class="gate @gate.Kind.ToString().ToLowerInvariant()" transform="@Translate(gate.X, gate.Y(Fight.CombatTime))">
                     <rect x="@Number(-gate.Width / 2)" y="@Number(-gate.Radius)" width="@Number(gate.Width)" height="@Number(gate.Radius * 2)" rx="8" />
+                    <path class="gate-rail" d="@FormattableString.Invariant($"M{-gate.Width / 2 + 4:0.##},{-gate.Radius + 8:0.##}v{gate.Radius * 2 - 16:0.##} M{gate.Width / 2 - 4:0.##},{-gate.Radius + 8:0.##}v{gate.Radius * 2 - 16:0.##}")" />
+                    <circle class="gate-rivet" cy="@Number(-gate.Radius + 5)" r="1.65" />
+                    <circle class="gate-rivet" cy="@Number(gate.Radius - 5)" r="1.65" />
                     <text y="4" text-anchor="middle">@GateLabel(gate)</text>
                 </g>
             }
@@ -65,18 +96,7 @@
             }
             <BattleEffects Fight="Fight" />
         </svg>
-        @if (showResult)
-        {
-            <div class="pause-overlay battle-result" role="status">
-                <div>
-                    <h3>@(Fight.Result == BattleResult.Victory ? "Victory" : Fight.Retreated ? "Retreated" : "Defeat")</h3>
-                    <p class="battle-outcome">@OutcomeMessage</p>
-                    <strong>+@Fight.Prize.ToString("N0") doubloons</strong>
-                    <p>Returning to the sea chart…</p>
-                </div>
-            </div>
-        }
-        else if (!Finished && paused)
+        @if (!Finished && paused)
         {
             <div class="pause-overlay"><button class="button primary" @onclick="TogglePause">Resume battle</button></div>
         }
@@ -104,11 +124,15 @@
         @if (Fight.Poisoned) { <span><b class="teal">Poisoned</b> Hull losing health</span> }
     </div>
 </section>
+}
 
 @code {
     [Parameter, EditorRequired] public Battle Fight { get; set; } = default!;
     [Parameter] public EventCallback<Battle> OnSettled { get; set; }
     [Parameter] public EventCallback OnFinished { get; set; }
+    [Parameter, EditorRequired] public Campaign Game { get; set; } = default!;
+    [Parameter] public EventCallback<(bool Accept, CrewDeparture? Departure)> OnMercyAnswer { get; set; }
+    [Parameter] public EventCallback<CrewDeparture> OnDismissCrew { get; set; }
 
     private readonly CancellationTokenSource stopped = new();
     private ElementReference arena;
@@ -117,6 +141,8 @@
     private DotNetObjectReference<Broadside>? callback;
     private bool paused;
     private bool showResult;
+    private bool resultFocused;
+    private ElementReference resultHeading;
     private int direction;
     private int lastEffectId;
     private bool Finished => Fight.Result != BattleResult.InProgress;
@@ -136,6 +162,11 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (showResult && !resultFocused)
+        {
+            resultFocused = true;
+            await resultHeading.FocusAsync();
+        }
         if (!firstRender) return;
         module = await JS.InvokeAsync<IJSObjectReference>("import", "./game.js");
         callback = DotNetObjectReference.Create(this);
@@ -167,6 +198,7 @@
                     await Task.Delay(explosion ? 1250 : 850, cancellation);
                     showResult = true;
                     StateHasChanged();
+                    if (Fight.MercyOffer is not null) return;
                     await Task.Delay(3000, cancellation);
                     await OnFinished.InvokeAsync();
                     return;
@@ -190,6 +222,11 @@
                 EffectKind.Muzzle => "cannon",
                 EffectKind.Splash => "splash",
                 EffectKind.Ship => "explosion",
+                EffectKind.Lightning => "lightning",
+                EffectKind.Poison => "poison",
+                EffectKind.Kraken => "kraken",
+                EffectKind.Barrels => "barrels",
+                EffectKind.Skeletons => "skeletons",
                 _ => null
             };
             if (sound is not null) (sounds ??= []).Add(sound);

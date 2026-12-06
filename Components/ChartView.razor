@@ -9,19 +9,24 @@
 <div class="dashboard">
     <section class="panel chart-panel" aria-labelledby="chart-heading">
         <div class="panel-heading">
-            <div><h2 id="chart-heading">Caribbean sea chart</h2><p>Scroll to zoom, drag to pan, and hover over a highlighted square to preview its route.</p></div>
-            <div class="moves"><strong>@Game.MovesLeft / @Game.DailyMoves</strong><span>moves left</span></div>
+            <h2 id="chart-heading">Atlantic chart</h2>
+            <div class="chart-actions">
+                <div class="moves"><strong>@Game.MovesLeft / @Game.DailyMoves</strong><span>moves left</span></div>
+                <button class="button @(Game.MovesLeft == 0 ? "primary" : null)" disabled="@Sailing" @onclick="NextDay">End day</button>
+            </div>
         </div>
         <div class="chart-scroll caribbean-chart" @ref="chartHost">
-            <svg class="chart" viewBox="0 0 @SeaChart.Width @SeaChart.Height" role="group" tabindex="0" aria-label="Caribbean sailing chart">
-                <ChartTerrain Clip="sailing-outline" Game="Game">
-                    @foreach (var id in Game.Chart.WaterTiles)
+            <svg class="chart" viewBox="0 0 @SeaChart.Width @(SeaChart.Width * 7 / 10)" data-world-width="@SeaChart.Width"
+                 data-world-height="@SeaChart.Height" role="group" tabindex="0" aria-label="Atlantic sailing chart">
+                <ChartTerrain Clip="sailing-outline" Game="Game" StrategicOverlay="true">
+                    <path class="charted-water" d="@ChartedWaterPath()" />
+                    @foreach (var id in routes?.Tiles ?? [current.Id])
                     {
                         var tile = Game.Chart.Tiles[id];
                         var explored = Game.IsCharted(id);
                         var cost = routes?.CostTo(id) ?? 0;
                         var reachable = cost > 0;
-                        var known = explored || Game.IsOwnedIsland(id) || Game.IsInRevolt(id);
+                        var known = explored || tile.Encounter.Kind == EncounterKind.Fort;
                         var location = known ? Game.TileAt(id).Encounter.Name : "Uncharted water";
                         var region = SeaChart.Regions[tile.Region];
                         var place = $"{location}, {region.Name}" + (Game.PaysHalfTax(id) ? " · Half tax income" : "");
@@ -32,8 +37,7 @@
                               width="@SeaChart.Cell" height="@SeaChart.Cell"
                               data-tile="@id" data-from="@(reachable ? routes!.PreviousTile(id) : null)"
                               data-cost="@(reachable ? cost : null)"
-                              class="tile-cell @(explored ? "charted" : null) @(reachable ? "reachable" : null)"
-                              style="--region:@region.Color" role="@(reachable ? "button" : null)"
+                              class="tile-cell @(reachable ? "reachable" : null)" role="@(reachable ? "button" : null)"
                               tabindex="@(keyboardStop ? 0 : null)" aria-label="@(reachable ? label : null)"
                               @onclick="() => Select(id, reachable)" @onkeydown="args => KeySelect(args, id, reachable)">
                             @if (known && location != SeaChart.Water.Name)
@@ -43,13 +47,27 @@
                         </rect>
                     }
                 </ChartTerrain>
+                @if (routes is not null)
+                {
+                    <path class="movement-outline" d="@routes.MovementOutline()" clip-path="url(#sailing-outline)" aria-hidden="true" />
+                }
+                <ChartRegionLabels Game="Game" />
+                <g class="atlas-geography" transform="scale(1.2)" aria-hidden="true">
+                    <text x="234" y="49">NORTH CAROLINA</text>
+                    <text x="295" y="237">FLORIDA</text>
+                    <text x="77" y="334">GULF OF MEXICO</text>
+                    <text x="445" y="595">CARIBBEAN SEA</text>
+                    <text x="865" y="706">WESTERN ATLANTIC</text>
+                    <text x="1180" y="1370">BRAZIL</text>
+                </g>
                 <polyline class="chart-route" aria-hidden="true" />
-                @foreach (var id in Game.Chart.WaterTiles)
+                @foreach (var id in Game.ChartSites)
                 {
                     var controlled = Game.IsOwnedIsland(id);
                     var revolt = Game.IsInRevolt(id);
-                    if (!controlled && !revolt && !Game.IsCharted(id)) continue;
                     var tile = Game.TileAt(id);
+                    var port = tile.Encounter.Kind == EncounterKind.Fort;
+                    if (!port && !Game.IsCharted(id)) continue;
                     if (tile.Encounter.Kind == EncounterKind.Water) continue;
                     var halfTax = Game.PaysHalfTax(id);
                     var payment = controlled ? Game.GetIslandLedger(id)?.LastPayment : null;
@@ -58,19 +76,24 @@
                         <title>@label</title>
                         @if (revolt)
                         {
-                            <g class="map-marker revolt-marker"><path d="M0 -8 8 7h-16z" /><path class="revolt-mark" d="M0 -3v4m0 2v1" /></g>
+                            <g class="map-marker island-marker revolt-marker">
+                                <circle r="7" /><NauticalMark Kind="port" />
+                                <g class="port-revolt-badge" transform="translate(6 -6) scale(.62)">
+                                    <circle r="6.5" /><NauticalMark Kind="revolt" />
+                                </g>
+                            </g>
                         }
                         else if (tile.Encounter.Kind == EncounterKind.Fort)
                         {
                             <g class="map-marker island-marker @(controlled ? "controlled" : null) @(halfTax ? "half-tax" : null)">
                                 <circle r="7" />
-                                <path d="M-5 4q5-4 10 0-5 2-10 0zM0 3q0-4 1-6m0 0q-3-2-5 0m5 0q1-3 3-3m-3 3q3-1 4 1" />
+                                <NauticalMark Kind="port" />
                             </g>
                         }
                         else
                         {
                             <g class="map-marker @tile.Encounter.Kind.ToString().ToLowerInvariant()">
-                                <circle r="7" /><text y="4" text-anchor="middle">@Symbol(tile.Encounter.Kind)</text>
+                                <circle r="7" /><NauticalMark Kind="@tile.Encounter.Kind.ToString().ToLowerInvariant()" />
                             </g>
                         }
                         @if (payment is not null || halfTax)
@@ -80,34 +103,59 @@
                                 <text y="3" text-anchor="middle">@(payment is { } amount ? $"+{amount}" : "")@(halfTax ? " ½" : "")</text>
                             </g>
                         }
+                        @if (port)
+                        {
+                            <g class="atlas-port-name"><text x="11" y="-8">@tile.Encounter.Name</text></g>
+                        }
                     </g>
                 }
                 <g class="player-marker sailing-marker" data-position="@current.Id"
                    style="transform:translate(@(current.X)px,@(current.Y - (current.Encounter.Kind == EncounterKind.Fort ? 8 : 0))px)" aria-hidden="true">
-                    <path d="M0 -9 7 6 0 3 -7 6Z" />
+                    <g class="sailing-heading" transform="rotate(@Game.Save.ShipHeading)"><NauticalMark Kind="ship" /></g>
                 </g>
+            </svg>
+            <svg class="atlas-compass" viewBox="-26 -31 52 57" aria-hidden="true">
+                <circle r="18" />
+                <path d="M0 -20 4 -4 20 0 4 4 0 20 -4 4 -20 0 -4 -4Z" />
+                <path class="atlas-compass-needle" d="M0 -20 4 -4 0 0 -4 -4Z" />
+                <text y="-20" dy="-4" text-anchor="middle">N</text>
             </svg>
             <div class="chart-camera-controls" role="group" aria-label="Chart camera">
                 <button type="button" data-camera="zoom-in" aria-label="Zoom in">+</button>
                 <button type="button" data-camera="zoom-out" aria-label="Zoom out">−</button>
-                <button type="button" data-camera="center" aria-label="Center on ship">⌖</button>
+                <button type="button" data-camera="center" aria-label="Center on ship"><svg viewBox="-10 -10 20 20"><NauticalMark Kind="center" /></svg></button>
             </div>
             <output class="chart-route-cost" hidden></output>
             <button type="button" class="map-overview" data-camera="world" aria-label="Fit world map">
                 <svg viewBox="0 0 @SeaChart.Width @SeaChart.Height" aria-hidden="true">
                     <ChartTerrain Clip="minimap-outline" Game="Game" />
                     <rect class="minimap-viewport" />
-                    <circle cx="@current.X" cy="@current.Y" r="15" fill="var(--gold)" />
+                    <g class="minimap-ship" transform="translate(@current.X @current.Y) rotate(@Game.Save.ShipHeading) scale(3)">
+                        <NauticalMark Kind="ship" />
+                    </g>
                 </svg>
                 <span>World map</span>
             </button>
+            @if (ShowPortArrival)
+            {
+                <aside class="panel port-arrival" aria-label="Port arrival">
+                    <h2>Docked at @current.Encounter.Name</h2>
+                    <button class="button primary" aria-haspopup="dialog" @onclick="OpenPortShop">Open port shop</button>
+                    <button class="button port-arrival-dismiss" aria-label="Dismiss port arrival" @onclick="DismissPortArrival">×</button>
+                </aside>
+            }
         </div>
-        <div class="chart-key">
-            <span><b class="gold">▲</b> Your ship</span><span><b class="teal">◆</b> Merchant</span>
-            <span><b class="coral">✦</b> Pirate crew</span><span><b class="coral">♛</b> Overlord</span>
-            <span><svg class="island-key" viewBox="-13 -13 26 26" aria-hidden="true"><path d="M-9 6q9 -7 18 0-9 4-18 0zM0 3q0-5 2-8M2-5q-4-4-8-1m8 1q1-5 5-5m-5 5q5-2 7 2" /></svg> Port</span>
-            <span><b class="coral">⚠</b> Revolt</span><span><b class="gold">½</b> Overlord takes half the taxes</span>
+        <div class="chart-key sailing-key">
+            <span><svg class="your-ship-color" viewBox="-12 -10 24 20" aria-hidden="true"><NauticalMark Kind="ship" /></svg>Your ship</span>
+            <span><svg class="merchant-color" viewBox="-9 -9 18 18" aria-hidden="true"><NauticalMark Kind="merchant" /></svg>Merchant</span>
+            <span><svg class="coral" viewBox="-9 -9 18 18" aria-hidden="true"><NauticalMark Kind="pirate" /></svg>Pirate crew</span>
+            <span><svg class="coral" viewBox="-9 -9 18 18" aria-hidden="true"><NauticalMark Kind="overlord" /></svg>Overlord</span>
+            <span><svg class="port-color" viewBox="-9 -9 18 18" aria-hidden="true"><NauticalMark Kind="port" /></svg>Port</span>
+            <span><svg class="owned-port-color" viewBox="-9 -9 18 18" aria-hidden="true"><NauticalMark Kind="port" /></svg>Owned port</span>
+            <span><svg class="coral" viewBox="-9 -9 18 18" aria-hidden="true"><NauticalMark Kind="revolt" /></svg>Revolt</span>
+            <span><b class="gold">½</b> Half tax income</span>
         </div>
+        <div class="chart-key region-key">Skulls show region difficulty. Zoom in to see ports and ships.</div>
     </section>
 
     <aside class="chart-side">
@@ -118,8 +166,15 @@
             @if (Game.IsThreat(current))
             {
                 <p class="encounter-detail">@EncounterHint(current.Encounter)</p>
-                <button class="button primary" disabled="@(Sailing || !Game.HasMannedCannon)" @onclick="Engage">@EngageLabel</button>
-                @if (!Game.HasMannedCannon) { <p>Fit a cannon and assign a gunner at the outfitter first.</p> }
+                @if (Game.HasMannedCannon)
+                {
+                    <button class="button primary" disabled="@Sailing" @onclick="Engage">@EngageLabel</button>
+                }
+                else
+                {
+                    <button class="button primary" disabled="@Sailing" @onclick="OpenOutfitter">Outfit your ship</button>
+                    <p>Fit a cannon and assign a gunner to engage.</p>
+                }
             }
             else
             {
@@ -129,21 +184,20 @@
             {
                 <p class="gold">½ income while the regional overlord is active.</p>
             }
-            <button class="button" disabled="@Sailing" @onclick="NextDay">End day</button>
         </section>
 
         <section class="panel side-panel">
-            <h2>Territory</h2>
-            <ul class="region-list">
-                @for (var index = 0; index < SeaChart.Regions.Length; index++)
+            <h2>Port index</h2>
+            <label for="chart-port">Choose a port</label>
+            <select id="chart-port" class="field-select" @bind="selectedRegion" @bind:after="LocatePort">
+                @foreach (var index in Enumerable.Range(0, SeaChart.Regions.Length)
+                    .OrderBy(PortPriority).ThenBy(index => SeaChart.Regions[index].Port, StringComparer.OrdinalIgnoreCase))
                 {
-                    var region = SeaChart.Regions[index];
-                    var capital = Game.Chart.Tiles[Game.Chart.Capitals[index]].Encounter.Name;
-                    var control = Game.ControlOf(index);
-                    <li title="@capital"><span><i class="zone-key @control.ToString().ToLowerInvariant()"></i>@region.Name</span><small>@ControlLabel(control)</small></li>
+                    <option @key="index" value="@index">@SeaChart.Regions[index].Port · @PortStatus(index)</option>
                 }
-            </ul>
-            <p>Capture an overlord’s seat to draw their ship into pursuit.</p>
+            </select>
+            <p class="port-index-status">@SeaChart.Regions[selectedRegion].Name · @PortStatus(selectedRegion)</p>
+            <button class="button" @onclick="LocatePort">Locate on chart</button>
         </section>
         @if (Game.Save.Report is { } report)
         {
@@ -158,10 +212,51 @@
     [Parameter] public EventCallback<int> Sail { get; set; }
     [Parameter] public EventCallback NextDay { get; set; }
     [Parameter] public EventCallback Engage { get; set; }
+    [Parameter] public EventCallback OpenOutfitter { get; set; }
+    [Parameter] public bool ShowPortArrival { get; set; }
+    [Parameter] public EventCallback OpenPortShop { get; set; }
+    [Parameter] public EventCallback DismissPortArrival { get; set; }
 
+    private int selectedRegion;
     private ElementReference chartHost;
     private IJSObjectReference? module;
     private IJSObjectReference? camera;
+
+    protected override void OnInitialized() => selectedRegion = Game.Here.Region;
+
+    private async Task LocatePort()
+    {
+        var port = Game.Chart.Tiles[Game.Chart.Capitals[selectedRegion]];
+        if (camera is not null) await camera.InvokeVoidAsync("focus", port.X, port.Y);
+    }
+
+    private string ChartedWaterPath()
+    {
+        var path = new System.Text.StringBuilder();
+        var first = -1;
+        var last = -1;
+        foreach (var id in Game.Chart.WaterTiles)
+        {
+            if (!Game.IsCharted(id)) continue;
+            if (first >= 0 && (id != last + 1 || id / SeaChart.Columns != last / SeaChart.Columns))
+            {
+                AppendRun();
+                first = -1;
+            }
+            if (first < 0) first = id;
+            last = id;
+        }
+        if (first >= 0) AppendRun();
+        return path.ToString();
+
+        void AppendRun()
+        {
+            path.Append('M').Append(first % SeaChart.Columns * SeaChart.Cell).Append(',')
+                .Append(first / SeaChart.Columns * SeaChart.Cell).Append('h')
+                .Append((last - first + 1) * SeaChart.Cell).Append('v').Append(SeaChart.Cell)
+                .Append('H').Append(first % SeaChart.Columns * SeaChart.Cell).Append('Z');
+        }
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -180,11 +275,20 @@
         if (module is not null) await module.DisposeAsync();
     }
 
-    private static string ControlLabel(ZoneControl control) => control switch
+    private int PortPriority(int region) => Game.IsInRevolt(Game.Chart.Capitals[region]) ? 1 : Game.ControlOf(region) switch
     {
-        ZoneControl.Claimed => "Claimed",
-        ZoneControl.Overlord => "Overlord",
-        ZoneControl.Shared => "Shared",
+        ZoneControl.Claimed => 0,
+        ZoneControl.Shared => 2,
+        ZoneControl.Overlord => 3,
+        _ => 4
+    };
+
+    private string PortStatus(int region) => PortPriority(region) switch
+    {
+        0 => "Claimed",
+        1 => "In revolt",
+        2 => "Shared",
+        3 => "Hostile",
         _ => "Unclaimed"
     };
     private Task Select(int id, bool reachable) => reachable && !Sailing ? Sail.InvokeAsync(id) : Task.CompletedTask;
@@ -195,12 +299,6 @@
         EncounterKind.Merchant => "Raid merchant",
         EncounterKind.Fort when Game.IsInRevolt(Game.Here.Id) => "Reclaim port",
         _ => "Engage in battle"
-    };
-    private static string Symbol(EncounterKind kind) => kind switch
-    {
-        EncounterKind.Merchant => "◆",
-        EncounterKind.Overlord => "♛",
-        _ => "✦"
     };
     private static string EncounterHint(Encounter encounter) => encounter.Kind switch
     {

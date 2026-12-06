@@ -1,0 +1,48 @@
+<fieldset class="crew-release-plan" aria-describedby="release-instructions">
+    <legend>Release crew for @Ship.Name</legend>
+    <p id="release-instructions" tabindex="-1" @ref="instructions">
+        The @Ship.Class holds @Ship.CrewCapacity crew. Choose @Required to release with honor before switching.
+    </p>
+    <div class="crew-release-list">
+        @foreach (var id in Game.Loadout.Crew)
+        {
+            var card = Game.GetPirate(id);
+            var assigned = Game.Loadout.Mounts.Any(mount => mount.GunnerId == id);
+            <label @key="id">
+                <input type="checkbox" checked="@selected.Contains(id)"
+                       disabled="@(selected.Count == Required && !selected.Contains(id))"
+                       @onchange="args => Select(id, args.Value is true)" />
+                <span><strong>@card.Name</strong><small>@(assigned ? "Assigned" : "Unassigned") · @card.Overall overall</small></span>
+            </label>
+        }
+    </div>
+    <div class="crew-release-actions">
+        <span role="status">@selected.Count / @Required selected</span>
+        <button type="button" class="button" @onclick="Cancelled">Cancel</button>
+        <button type="button" class="button danger" disabled="@(selected.Count != Required)"
+                @onclick="() => Confirmed.InvokeAsync(selected.ToArray())">Release selected and @Action</button>
+    </div>
+</fieldset>
+
+@code {
+    [Parameter, EditorRequired] public Campaign Game { get; set; } = default!;
+    [Parameter, EditorRequired] public ShipSpec Ship { get; set; } = default!;
+    [Parameter] public int Required { get; set; }
+    [Parameter] public string Action { get; set; } = "switch";
+    [Parameter] public EventCallback Cancelled { get; set; }
+    [Parameter] public EventCallback<IReadOnlyCollection<int>> Confirmed { get; set; }
+
+    private readonly HashSet<int> selected = [];
+    private ElementReference instructions;
+
+    private void Select(int id, bool release)
+    {
+        if (release && selected.Count < Required) selected.Add(id);
+        else if (!release) selected.Remove(id);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await instructions.FocusAsync();
+    }
+}

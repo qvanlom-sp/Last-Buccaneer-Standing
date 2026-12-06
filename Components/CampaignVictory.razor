@@ -1,0 +1,28 @@
+<section class="panel campaign-victory" aria-labelledby="campaign-victory-title">
+    <div class="victory-ship" aria-hidden="true">
+        <div class="victory-medallion"></div>
+        <img src="art/ships/galleon.png" alt="" />
+    </div>
+    <div class="victory-content">
+        <p class="eyebrow">Campaign complete · Day @Game.Save.VictoryDay</p>
+        <h2 id="campaign-victory-title" tabindex="-1" @ref="heading">You rule the open ocean</h2>
+        <p>Every port flew your flag. Every overlord struck theirs.</p>
+        <dl>
+            <div><dt>Ports captured</dt><dd>@Game.TotalPorts</dd></div>
+            <div><dt>Overlords defeated</dt><dd>@Game.TotalOverlords</dd></div>
+            <div><dt>Campaign completed</dt><dd>100%</dd></div>
+        </dl>
+        <button type="button" class="button primary" @onclick="Continue">Return to sea chart</button>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Campaign Game { get; set; } = default!;
+    [Parameter, EditorRequired] public EventCallback Continue { get; set; }
+    private ElementReference heading;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await heading.FocusAsync();
+    }
+}

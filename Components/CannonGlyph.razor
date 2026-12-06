@@ -22,6 +22,6 @@
     private string ArtPath => $"art/cannons/battle/{Gun.Kind.ToString().ToLowerInvariant()}.png";
     private string Position => FormattableString.Invariant($"translate({Gun.X:0.##} {Y:0.##})");
     private string GunLabel => Gun.Gunner is { } gunner
-        ? $"{Campaign.Cannons[(int)Gun.Kind].Name} · {gunner.Name} · Overall {gunner.Overall:0.#} · Swiftness {gunner.Swiftness}, Accuracy {gunner.Accuracy}"
+        ? $"{Campaign.Cannons[(int)Gun.Kind].Name} · {gunner.Name} · Overall {gunner.Overall} · Swiftness {gunner.Swiftness}, Accuracy {gunner.Accuracy}"
         : $"{Campaign.Cannons[(int)Gun.Kind].Name} · Unmanned";
 }

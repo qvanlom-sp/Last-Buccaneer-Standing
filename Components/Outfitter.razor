@@ -1,41 +1,30 @@
 <div class="outfit">
-    <aside class="panel side-panel equipment-palette" aria-labelledby="equipment-heading">
+    <aside class="panel side-panel equipment-palette" aria-labelledby="equipment-heading" @ref="equipmentPanel" tabindex="-1">
         <h2 id="equipment-heading">Equipment</h2>
         <div class="equipment-tools">
             @foreach (var kind in Enum.GetValues<CannonKind>())
             {
                 var spec = Campaign.Cannons[(int)kind];
                 var available = Game.Available(kind);
-                <div class="equipment-row">
-                    <button class="equipment-tool" aria-pressed="@(tool == Tool.Cannon && cannon == kind)"
-                            aria-label="Place @spec.Name" disabled="@(available <= 0)" @onclick="() => SelectCannon(kind)">
-                        <EquipmentIcon Cannon="kind" />
-                        <span><strong>@spec.Name</strong><small>@available in reserve</small></span>
-                    </button>
-                    @if (Game.AtBasecamp)
-                    {
-                        <button class="button equipment-buy" disabled="@(Game.Save.Gold < spec.Cost)"
-                                @onclick="() => Change(Game.Buy(kind))" aria-label="Buy @spec.Name for @spec.Cost doubloons">@spec.Cost</button>
-                    }
-                </div>
-            }
-            <div class="equipment-row">
-                <button class="equipment-tool" aria-pressed="@(tool == Tool.Barricade)" aria-label="Place barricade"
-                        disabled="@(Game.AvailableBarricades <= 0)" @onclick="() => SelectTool(Tool.Barricade)">
-                    <EquipmentIcon Barricade="true" />
-                    <span><strong>Barricade</strong><small>@Game.AvailableBarricades in reserve</small></span>
+                <button class="equipment-tool" aria-pressed="@(tool == Tool.Cannon && cannon == kind)"
+                        aria-label="Place @spec.Name" disabled="@(!Game.CanOutfit || available <= 0)" @onclick="() => PickCannon(kind)">
+                    <EquipmentIcon Cannon="kind" />
+                    <span><strong>@spec.Name</strong><small>@available in reserve</small></span>
                 </button>
-                @if (Game.AtBasecamp)
-                {
-                    <button class="button equipment-buy" disabled="@(Game.Save.Gold < Shipyard.BarricadeCost)"
-                            @onclick="() => Change(Game.BuyBarricade())" aria-label="Buy barricade for @Shipyard.BarricadeCost doubloons">@Shipyard.BarricadeCost</button>
-                }
-            </div>
-            <button class="equipment-tool" aria-pressed="@(tool == Tool.Remove)" disabled="@(Game.Loadout.Mounts.Count == 0)"
-                    @onclick="() => SelectTool(Tool.Remove)">
-                <EquipmentIcon />
-                <strong>Remove equipment</strong>
+            }
+            <button class="equipment-tool" aria-pressed="@(tool == Tool.Barricade)" aria-label="Place barricade"
+                    disabled="@(!Game.CanOutfit || Game.AvailableBarricades <= 0)" @onclick="() => PickTool(Tool.Barricade)">
+                <EquipmentIcon Barricade="true" />
+                <span><strong>Barricade</strong><small>@Game.AvailableBarricades in reserve</small></span>
             </button>
+            @if (Game.CanOutfit)
+            {
+                <button class="equipment-tool" aria-pressed="@(tool == Tool.Remove)" disabled="@(Game.Loadout.Mounts.Count == 0)"
+                        @onclick="() => PickTool(Tool.Remove)">
+                    <EquipmentIcon />
+                    <strong>Remove equipment</strong>
+                </button>
+            }
         </div>
     </aside>
 
@@ -48,6 +37,10 @@
             <span><b>@Game.Hull</b> hull</span><span><b>@Game.Speed</b> steering speed</span>
             <span><b>@Game.DailyMoves</b> moves / day</span>
         </div>
+        <div class="outfitter-jumps" aria-label="Outfitter tools">
+            <button type="button" class="button" @onclick="() => equipmentPanel.FocusAsync().AsTask()">Equipment</button>
+            <button type="button" class="button" @onclick="() => crewPanel.FocusAsync().AsTask()">Crew</button>
+        </div>
         <div class="deck-plan">
             <div class="deck-controls" aria-label="Ship decks">
                 @for (var index = 0; index < Game.Ship.Decks; index++)
@@ -57,7 +50,11 @@
                 }
             </div>
             <div class="layout-instructions">
-                <p role="status">@Instruction</p>
+                <p role="status" tabindex="-1" @ref="layoutInstruction">@Instruction</p>
+                @if (Game.AtBasecamp)
+                {
+                    <button class="text-button" @onclick="OpenShop">Visit port shop</button>
+                }
                 @if (tool != Tool.Inspect)
                 {
                     <button class="text-button" @onclick="CancelTool">Cancel selection</button>
@@ -72,16 +69,18 @@
                 <p>@MountDescription</p>
             </div>
             <div class="station-actions">
-                @if (Mount is not null)
+                @if (Game.CanOutfit && Mount is not null)
                 {
                     <button class="button" aria-pressed="@(tool == Tool.Move && moveSource == selected)" @onclick="BeginMove">Move equipment</button>
                 }
-                @if (Mount?.GunnerId is not null)
+                @if (Game.CanOutfit && Mount?.GunnerId is not null)
                 {
                     <button class="button" @onclick="() => Change(Game.Assign(selected, null))">Unassign gunner</button>
                 }
             </div>
         </div>
+        @if (Game.CanOutfit)
+        {
         <div class="layout-actions">
             @if (confirmClear)
             {
@@ -94,61 +93,134 @@
                 <button class="button danger" disabled="@(Game.Loadout.Mounts.Count == 0)" @onclick="() => confirmClear = true">Clear layout</button>
             }
         </div>
+        }
     </section>
 
-    <aside class="panel side-panel crew-panel" aria-labelledby="crew-heading">
+    <aside class="panel side-panel crew-panel" aria-labelledby="crew-heading" @ref="crewPanel" tabindex="-1">
+        @{
+            var crew = Game.Loadout.Crew.Select(id => (Id: id, Mount: Game.Loadout.Mounts.Find(mount => mount.GunnerId == id))).ToArray();
+            var assigned = crew.Count(member => member.Mount is not null);
+            var visibleCrew = crew.Where(member => crewFilter == CrewFilter.All ||
+                (member.Mount is not null) == (crewFilter == CrewFilter.Assigned)).ToArray();
+            var lastPage = Math.Max(0, (visibleCrew.Length - 1) / CrewPageSize);
+            var page = Math.Min(crewPage, lastPage);
+        }
         <div class="crew-heading">
             <h2 id="crew-heading">Crew</h2>
-            <button class="button" disabled="@(Game.MannedCannons == 0)" @onclick="UnassignAll">Unassign all</button>
-        </div>
-        <p class="crew-count">@Game.MannedCannons assigned · @(Game.Loadout.Crew.Count - Game.MannedCannons) unassigned</p>
-        <div class="crew-roster">
-            @foreach (var id in Game.Loadout.Crew)
+            @if (Game.CanOutfit)
             {
-                var pirate = Shipyard.GetPirate(id);
-                var station = Game.Loadout.Mounts.Find(item => item.GunnerId == id);
-                var isSelected = tool == Tool.Gunner && gunner == id;
-                var status = station is null ? "Unassigned" : $"Assigned · {Station(station.Position)}";
-                <PirateCardView @key="id" Card="pirate" Status="@status" Selected="isSelected"
-                                SelectionLabel="@($"{(station is null ? "Assign" : "Reassign")} {pirate.Name}")"
-                                OnSelect="() => SelectGunner(id)" />
+                <div class="crew-station-actions">
+                    <button type="button" class="button primary"
+                            disabled="@(crew.Length == assigned || !Game.Loadout.Mounts.Any(mount => mount.Cannon.HasValue))"
+                            title="Fill empty guns first, then swap in stronger gunners"
+                            @onclick="AutoAssign">Auto-assign</button>
+                    <button type="button" class="button" disabled="@(Game.MannedCannons == 0)" @onclick="UnassignAll">Unassign all</button>
+                </div>
             }
         </div>
+        <p class="crew-count"><strong>@crew.Length / @Game.Ship.CrewCapacity aboard</strong></p>
+        @if (autoAssignFeedback is not null)
+        {
+            <p class="crew-count" role="status">@autoAssignFeedback</p>
+        }
+        <div class="crew-filters" role="group" aria-label="Filter crew by assignment">
+            <button type="button" class="button" aria-pressed="@(crewFilter == CrewFilter.All)"
+                    @onclick="() => FilterCrew(CrewFilter.All)">All</button>
+            <button type="button" class="button filter-assigned" aria-pressed="@(crewFilter == CrewFilter.Assigned)"
+                    @onclick="() => FilterCrew(CrewFilter.Assigned)">Assigned @assigned</button>
+            <button type="button" class="button filter-unassigned" aria-pressed="@(crewFilter == CrewFilter.Unassigned)"
+                    @onclick="() => FilterCrew(CrewFilter.Unassigned)">Unassigned @(crew.Length - assigned)</button>
+        </div>
+        <div class="crew-roster">
+            @foreach (var (id, station) in visibleCrew.Skip(page * CrewPageSize).Take(CrewPageSize))
+            {
+                var pirate = Game.GetPirate(id);
+                var isSelected = tool == Tool.Gunner && gunner == id;
+                <PirateCardView @key="id" Card="pirate" Assigned="@(station is not null)"
+                                Status="@(station is null ? null : Station(station.Position))" Selected="isSelected"
+                                SelectionLabel="@($"{(station is null ? "Assign" : "Reassign")} {pirate.Name}")"
+                                OnSelect="@(Game.CanOutfit ? EventCallback.Factory.Create(this, () => PickGunner(id)) : default)" />
+            }
+            @if (visibleCrew.Length == 0)
+            {
+                <p class="crew-empty">@(crewFilter switch
+                {
+                    CrewFilter.Assigned => "No crewmates assigned to cannons.",
+                    CrewFilter.Unassigned => "Everyone aboard is assigned.",
+                    _ => "No crewmates aboard."
+                })</p>
+            }
+        </div>
+        @if (lastPage > 0)
+        {
+            <div class="roster-pages" aria-label="Crew pages">
+                <button class="button" disabled="@(page == 0)" aria-label="Previous crew page" @onclick="() => crewPage = page - 1">‹</button>
+                <span aria-live="polite">@(page + 1) / @(lastPage + 1)</span>
+                <button class="button" disabled="@(page == lastPage)" aria-label="Next crew page" @onclick="() => crewPage = page + 1">›</button>
+            </div>
+        }
+        @if (Game.CanOutfit && Game.Loadout.Crew.Count > 0)
+        {
+            <details class="crew-management">
+                <summary>Dismiss a crewmate</summary>
+                <CrewDismissal Game="Game" OnDismiss="Dismiss" />
+            </details>
+        }
     </aside>
 
-    <Quartermaster Game="Game" Changed="Changed" ShipChanged="OnShipChanged" />
 </div>
 
 @code {
     [Parameter, EditorRequired] public Campaign Game { get; set; } = default!;
     [Parameter] public EventCallback Changed { get; set; }
+    [Parameter] public EventCallback<CrewDeparture> OnCrewDeparture { get; set; }
+    [Parameter] public EventCallback OpenShop { get; set; }
 
     private enum Tool { Inspect, Cannon, Barricade, Remove, Gunner, Move }
+    private enum CrewFilter { All, Assigned, Unassigned }
     private Tool tool;
     private CannonKind cannon;
     private int gunner;
     private DeckPosition selected = new(1, 0, 0);
     private DeckPosition moveSource;
     private bool confirmClear;
+    private const int CrewPageSize = 3;
+    private int crewPage;
+    private CrewFilter crewFilter;
+    private ElementReference equipmentPanel;
+    private ElementReference crewPanel;
+    private ElementReference layoutInstruction;
     private string? feedback;
+    private string? autoAssignFeedback;
     private DeckMount? Mount => Game.MountAt(selected);
     private string Instruction => feedback ?? (tool switch
     {
         Tool.Cannon => $"Choose a cell for {Campaign.Cannons[(int)cannon].Name}.",
         Tool.Barricade => "Choose a cell for the barricade.",
         Tool.Remove => "Choose equipment to return to reserve.",
-        Tool.Gunner => $"Choose a cannon for {Shipyard.GetPirate(gunner).Name}.",
+        Tool.Gunner => $"Choose a cannon for {Game.GetPirate(gunner).Name}.",
         Tool.Move => "Choose a destination. Occupied cells swap equipment.",
         _ => "Drag mounted equipment to move it, or select a tool."
     });
 
     private string MountDescription => Mount switch
     {
-        { Cannon: { } kind, GunnerId: { } id } => $"{Campaign.Cannons[(int)kind].Name} · {Shipyard.GetPirate(id).Name}",
+        { Cannon: { } kind, GunnerId: { } id } => $"{Campaign.Cannons[(int)kind].Name} · {Game.GetPirate(id).Name}",
         { Cannon: { } kind } => $"{Campaign.Cannons[(int)kind].Name} · Unmanned",
         { Barricade: true } => "Barricade",
         _ => "Empty"
     };
+
+    private void FilterCrew(CrewFilter filter)
+    {
+        crewFilter = filter;
+        crewPage = 0;
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (tool == Tool.Gunner && !Game.Loadout.Crew.Contains(gunner)) CancelTool();
+    }
 
     private void SelectTool(Tool next)
     {
@@ -157,18 +229,25 @@
         confirmClear = false;
     }
 
-    private void SelectCannon(CannonKind kind)
+    private Task PickCannon(CannonKind kind)
     {
         if (cannon != kind && tool == Tool.Cannon) tool = Tool.Inspect;
         cannon = kind;
-        SelectTool(Tool.Cannon);
+        return PickTool(Tool.Cannon);
     }
 
-    private void SelectGunner(int id)
+    private Task PickGunner(int id)
     {
         if (gunner != id && tool == Tool.Gunner) tool = Tool.Inspect;
         gunner = id;
-        SelectTool(Tool.Gunner);
+        return PickTool(Tool.Gunner);
+    }
+
+    private async Task PickTool(Tool next)
+    {
+        if (!Game.CanOutfit) return;
+        SelectTool(next);
+        if (tool != Tool.Inspect) await layoutInstruction.FocusAsync();
     }
 
     private void BeginMove()
@@ -215,7 +294,7 @@
             case Tool.Gunner:
                 if (!Game.Assign(cell, gunner))
                 {
-                    feedback = $"Choose a cannon for {Shipyard.GetPirate(gunner).Name}. This cell has no cannon.";
+                    feedback = $"Choose a cannon for {Game.GetPirate(gunner).Name}. This cell has no cannon.";
                     return;
                 }
                 CancelTool();
@@ -244,6 +323,20 @@
         return Changed.InvokeAsync();
     }
 
+    private Task AutoAssign()
+    {
+        var (filled, replaced) = Game.AutoAssignCrew();
+        CancelTool();
+        autoAssignFeedback = (filled, replaced) switch
+        {
+            (0, 0) => "No stronger assignments available.",
+            (0, _) => $"Upgraded {replaced} gunner assignment{(replaced == 1 ? "" : "s")}.",
+            (_, 0) => $"Manned {filled} empty cannon{(filled == 1 ? "" : "s")}.",
+            _ => $"Manned {filled} and upgraded {replaced} cannon assignments."
+        };
+        return filled + replaced > 0 ? Changed.InvokeAsync() : Task.CompletedTask;
+    }
+
     private Task ClearLayout()
     {
         Game.ClearLayout();
@@ -253,14 +346,21 @@
         return Changed.InvokeAsync();
     }
 
-    private Task OnShipChanged()
+    private Task Change(bool changed) => changed ? Changed.InvokeAsync() : Task.CompletedTask;
+
+    private Task Dismiss(CrewDeparture departure)
     {
-        if (!Game.Ship.Contains(selected)) selected = new(Game.Ship.Columns - 1, 0, 0);
-        confirmClear = false;
-        CancelTool();
-        return Changed.InvokeAsync();
+        if (!Game.Loadout.Crew.Contains(departure.PirateId)) return Task.CompletedTask;
+        var name = Game.GetPirate(departure.PirateId).Name;
+        if (!Game.DismissCrew(departure.PirateId)) return Task.CompletedTask;
+        feedback = departure.WalkPlank ? $"{name} walked the plank." : $"{name} was released with honor.";
+        return CrewDeparted(departure);
     }
 
-    private Task Change(bool changed) => changed ? Changed.InvokeAsync() : Task.CompletedTask;
+    private Task CrewDeparted(CrewDeparture departure)
+    {
+        if (tool == Tool.Gunner && gunner == departure.PirateId) tool = Tool.Inspect;
+        return OnCrewDeparture.InvokeAsync(departure);
+    }
     private string Station(DeckPosition cell) => $"Deck {cell.Deck + 1} · Row {cell.Row + 1} · {Game.Ship.SideName(cell.Column)}";
 }

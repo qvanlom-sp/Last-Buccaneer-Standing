@@ -1,0 +1,21 @@
+<section class="panel overlord-introduction" aria-labelledby="overlord-name">
+    <img src="@($"art/portraits/overlords/{District.PortraitSlug}.jpg")" alt="" width="300" height="300" />
+    <div>
+        <p class="eyebrow">@District.Name · Pirate overlord</p>
+        <h2 id="overlord-name">@District.Overlord</h2>
+        <p class="overlord-history">@District.History</p>
+        <button type="button" class="button primary" @ref="beginButton" @onclick="Begin">Begin battle</button>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Region District { get; set; } = default!;
+    [Parameter, EditorRequired] public EventCallback Begin { get; set; }
+
+    private ElementReference beginButton;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await beginButton.FocusAsync(preventScroll: true);
+    }
+}

@@ -1,45 +1,70 @@
 <section class="panel side-panel tax-menu" aria-labelledby="tax-heading">
-    <h2 id="tax-heading">Island taxes</h2>
-    <p>Ports in revolt stop paying until you reclaim them in battle.</p>
+    <h2 id="tax-heading">Port taxes</h2>
+    <p>Higher rates increase revolt risk. Ports in revolt stop paying until you reclaim them.</p>
 
-    @foreach (var island in Game.TaxIslands.OrderBy(tile => tile.Region))
-    {
-        var rate = Game.GetTaxRate(island.Id);
-        var risk = Game.RevoltChance(island.Id);
-        <div class="tax-policy" @key="island.Id">
-            <div class="tax-policy-heading">
-                <label for="@($"tax-rate-{island.Id}")">@island.Encounter.Name <strong class="gold">@rate%</strong></label>
-                @if (Game.IsInRevolt(island.Id))
-                {
-                    <span class="coral">In revolt</span>
-                }
-                else
-                {
-                    <span id="@($"tax-risk-{island.Id}")">Estimated daily revolt chance <strong>@risk%</strong></span>
-                }
-            </div>
-            @if (Game.PaysHalfTax(island.Id))
-            {
-                <span class="gold">½ income · regional overlord active</span>
-            }
-            <input id="@($"tax-rate-{island.Id}")" type="range" min="0" max="@IslandTaxes.MaximumRate" step="1"
-                   value="@rate" aria-label="@($"{island.Encounter.Name} tax rate")"
-                   aria-valuetext="@($"{rate}%")" aria-describedby="@(Game.IsInRevolt(island.Id) ? null : $"tax-risk-{island.Id}")"
-                   @onchange="args => ChangeRate(island.Id, args)" />
+    <div class="tax-universal">
+        <label for="universal-tax">Universal tax rate <strong>@($"{Game.Save.UniversalTaxRate}%")</strong></label>
+        <p id="universal-tax-help">Applies to every port when changed. Newly claimed ports start at this rate.</p>
+        <div class="tax-universal-controls">
+            <input id="universal-tax" type="range" min="0" max="@IslandTaxes.MaximumRate" step="1"
+                   value="@Game.Save.UniversalTaxRate" aria-describedby="universal-tax-help"
+                   aria-valuetext="@($"{Game.Save.UniversalTaxRate}%")" @onchange="ChangeUniversal" />
+            <button type="button" class="button" disabled="@(!HasCustomRates)"
+                    @onclick="() => SetUniversalRate.InvokeAsync(Game.Save.UniversalTaxRate)">Apply to all</button>
         </div>
-    }
+    </div>
 
-    @if (!Game.TaxIslands.Any())
-    {
-        <p>Win an island battle to set its tax rate.</p>
-    }
+    <div class="tax-ports" aria-label="Individual port tax rates">
+        @foreach (var port in Game.Chart.Ports)
+        {
+            var owned = Game.IsOwnedIsland(port.Id);
+            var revolting = Game.IsInRevolt(port.Id);
+            var rate = Game.GetTaxRate(port.Id);
+            <div class="tax-policy @(!owned && !revolting ? "tax-unclaimed" : null)" @key="port.Id">
+                <div class="tax-policy-heading">
+                    <label for="@($"tax-rate-{port.Id}")">@port.Encounter.Name</label>
+                    <strong class="gold">@($"{rate}%")</strong>
+                </div>
+                <input id="@($"tax-rate-{port.Id}")" type="range" min="0" max="@IslandTaxes.MaximumRate" step="1"
+                       value="@rate" disabled="@(!owned && !revolting)" aria-label="@($"{port.Encounter.Name} tax rate")"
+                       aria-valuetext="@($"{rate}%")" aria-describedby="@($"tax-status-{port.Id}")"
+                       @onchange="args => ChangeRate(port.Id, args)" />
+                <p class="tax-port-status" id="@($"tax-status-{port.Id}")">
+                    @if (revolting)
+                    {
+                        <span class="coral">In revolt</span>
+                    }
+                    else if (!owned)
+                    {
+                        <span>Unclaimed</span>
+                    }
+                    else
+                    {
+                        <span>Est. revolt risk <strong>@($"{Game.RevoltChance(port.Id)}%")</strong></span>
+                        @if (Game.PaysHalfTax(port.Id))
+                        {
+                            <span class="gold" title="The regional overlord takes half the taxes">½ income</span>
+                        }
+                    }
+                </p>
+            </div>
+        }
+    </div>
 </section>
 
 @code {
     [Parameter, EditorRequired] public Campaign Game { get; set; } = default!;
     [Parameter] public EventCallback<(int IslandId, int Rate)> SetRate { get; set; }
+    [Parameter] public EventCallback<int> SetUniversalRate { get; set; }
+
+    private bool HasCustomRates => Game.Save.IslandLedgers.Values.Any(ledger =>
+        ledger.TaxRate is { } rate && rate != Game.Save.UniversalTaxRate);
 
     private Task ChangeRate(int islandId, ChangeEventArgs args) => int.TryParse(args.Value?.ToString(), out var rate)
         ? SetRate.InvokeAsync((islandId, rate))
+        : Task.CompletedTask;
+
+    private Task ChangeUniversal(ChangeEventArgs args) => int.TryParse(args.Value?.ToString(), out var rate)
+        ? SetUniversalRate.InvokeAsync(rate)
         : Task.CompletedTask;
 }

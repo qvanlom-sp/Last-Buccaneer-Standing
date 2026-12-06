@@ -33,7 +33,7 @@ public sealed record Gate(float X, float Center, float Amplitude, float Phase, G
 public sealed class Battle
 {
     private static readonly PirateCard SkeletonGunner = new(0, "Skeleton gunner", "", 30, 40, 0);
-    private static readonly ShipSpec Skiff = new(ShipKind.Sloop, "Skeleton skiff", "Skiff", 1, 1, 1, 44, 86, 0, 0);
+    private static readonly ShipSpec Skiff = new(ShipKind.Sloop, "Skeleton skiff", "Skiff", 1, 1, 1, 44, 86, 0, 0, 1);
     private const float FortWarning = .75f;
     private readonly List<Shot> shots = [];
     private readonly List<CombatVessel> reinforcements = [];
@@ -52,10 +52,12 @@ public sealed class Battle
         this.random = random ?? Random.Shared;
         Encounter = campaign.BattleTarget.Encounter;
         Player = new(campaign.Ship, campaign.Hull, campaign.Speed, true,
-            campaign.Loadout.Mounts, Shipyard.GetPirate);
+            campaign.Loadout.Mounts, campaign.GetPirate);
         var enemy = EnemyFleet.For(Encounter);
         var ship = Shipyard.GetShip(enemy.Ship);
         var hullBoost = IsMerchant ? 1.40f : 1.60f + .10f * Encounter.Difficulty;
+        if ((Encounter.Kind is EncounterKind.Overlord or EncounterKind.Fort) &&
+            SeaChart.Regions[campaign.BattleTarget.Region].Skulls == 5) hullBoost *= 1.12f;
         var revolt = Encounter.RevoltLevel;
         Enemy = new(ship, (int)MathF.Round(ship.Hull * enemy.HullScale * hullBoost * (1 + .15f * revolt)), ship.Speed, false,
             enemy.Mounts, revolt == 0 ? enemy.GetGunner : id => StrengthenGunner(enemy.GetGunner(id), revolt), isFort: IsFort);
@@ -80,10 +82,15 @@ public sealed class Battle
     public bool IsFort => Encounter.Kind == EncounterKind.Fort;
     public float Time { get; private set; }
     public float CombatTime { get; private set; }
-    public float Duration => IsMerchant ? 30 : 90;
+    public float Duration => IsMerchant ? 30 : Encounter.Kind == EncounterKind.Overlord
+        ? 100 + 10 * Encounter.Difficulty
+        : 85 + 8 * Encounter.Difficulty;
     public float TargetY { get; set; } = 210;
     public int Loot { get; private set; }
     public int Prize => Loot + (Result == BattleResult.Victory ? Encounter.Reward : 0);
+    public int DoubloonsLost { get; internal set; }
+    public PirateCard? MercyOffer { get; internal set; }
+    internal bool Settled { get; set; }
     public bool Retreated => EndReason == BattleEndReason.Retreated;
     public BattleResult Result { get; private set; }
     public BattleEndReason EndReason { get; private set; }

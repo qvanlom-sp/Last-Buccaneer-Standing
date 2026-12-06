@@ -5,50 +5,78 @@
 <main class="game-shell">
     <header class="masthead">
         <div class="brand">
-            <div class="brand-mark" aria-hidden="true">⚓</div>
-            <div><h1>Last Buccaneer Standing</h1><p>Pirate campaign</p></div>
+            <div class="brand-mark" aria-hidden="true"><svg viewBox="-12 -12 24 24"><NauticalMark Kind="anchor" /></svg></div>
+            <h1>Last Buccaneer Standing</h1>
         </div>
         @if (campaign is { } game)
         {
             <div class="metrics" aria-label="Campaign status">
                 <div><span>Day</span><strong>@game.Save.Day</strong></div>
-                <div><span>Regions</span><strong>@game.Conquered / @SeaChart.Regions.Length</strong></div>
+                <div class="campaign-completion"><span>Complete</span><strong>@($"{game.Save.CompletionPercentage}%")</strong></div>
+                <div><span>Regions secured</span><strong>@game.Conquered / @SeaChart.Regions.Length</strong></div>
             </div>
         }
     </header>
 
-    <MusicPlayer Doubloons="@(battle is null ? campaign?.Save.Gold : null)" />
+    <MusicPlayer Doubloons="@(battle is null || overlordIntro is not null ? campaign?.Save.Gold : null)" TaxIncome="taxIncome">
+        <Navigation>
+        @if (campaign is { } navigationGame)
+        {
+        <nav class="bank-nav" aria-label="Game screens">
+            <button class="nav-tab @(screen == Screen.Chart ? "selected" : null)" disabled="@NavigationLocked" aria-pressed="@(screen == Screen.Chart)" @onclick="() => screen = Screen.Chart">Sea chart</button>
+            <button class="nav-tab @(screen == Screen.Outfitter ? "selected" : null)" disabled="@NavigationLocked" aria-pressed="@(screen == Screen.Outfitter)" @onclick="OpenOutfitter">Outfitter</button>
+            <button class="nav-tab" disabled="@(NavigationLocked || !navigationGame.AtBasecamp)"
+                    title="Available at an owned port" aria-haspopup="dialog" @ref="portShopButton" @onclick="OpenPortShop">Port shop</button>
+            <button class="nav-tab @(screen == Screen.Taxes ? "selected" : null)" disabled="@NavigationLocked" aria-pressed="@(screen == Screen.Taxes)" @onclick="() => screen = Screen.Taxes">Taxes</button>
+            @if (navigationGame.Save.VictoryDay.HasValue)
+            {
+                <button class="nav-tab" disabled="@NavigationLocked" @onclick="() => showVictory = true">Campaign victory</button>
+            }
+        </nav>
+        }
+        </Navigation>
+    </MusicPlayer>
 
     @if (campaign is not { } active)
     {
         <p class="loading">Unfurling the sea chart…</p>
     }
+    else if (overlordIntro is { } district)
+    {
+        <OverlordIntroduction District="district" Begin="BeginBattle" />
+    }
     else if (battle is { } fight)
     {
-        <Broadside @key="fight" Fight="fight" OnSettled="SettleBattle" OnFinished="ReturnToChart" />
+        <Broadside @key="fight" Fight="fight" Game="active" OnSettled="SettleBattle" OnFinished="ReturnToChart"
+                   OnMercyAnswer="AnswerMercy" OnDismissCrew="TrimCrewForOffer" />
+    }
+    else if (active.Save.MercyOffer is { } offer)
+    {
+        <div class="panel mercy-resume"><MercyChoice Card="offer" Game="active" Answer="AnswerMercy" TrimCrew="TrimCrewForOffer" /></div>
+    }
+    else if (active.VictoryPending || showVictory)
+    {
+        <CampaignVictory Game="active" Continue="ContinueAfterVictory" />
     }
     else
     {
-        <nav class="game-nav" aria-label="Game screens">
-            <button class="nav-tab @(screen == Screen.Chart ? "selected" : null)" disabled="@sailing" aria-pressed="@(screen == Screen.Chart)" @onclick="() => screen = Screen.Chart">Sea chart</button>
-            <button class="nav-tab @(screen == Screen.Outfitter ? "selected" : null)" disabled="@sailing" aria-pressed="@(screen == Screen.Outfitter)" @onclick="() => screen = Screen.Outfitter">Outfitter</button>
-            <button class="nav-tab @(screen == Screen.Taxes ? "selected" : null)" disabled="@sailing" aria-pressed="@(screen == Screen.Taxes)" @onclick="() => screen = Screen.Taxes">Taxes</button>
-        </nav>
-        @if (active.Conquered == SeaChart.Regions.Length)
+        @if (showPortShop && active.AtBasecamp && browser is { } shopBrowser)
         {
-            <div class="report victory" role="status"><strong>You rule the open ocean</strong><span>All three overlords have fallen. Every region flies your flag.</span></div>
+            <PortShop Game="active" Browser="shopBrowser" Changed="SaveProgress" OnCrewDeparture="SaveCrewChange" Closed="ClosePortShop" />
         }
         @if (screen == Screen.Outfitter)
         {
-            <Outfitter Game="active" Changed="SaveProgress" />
+            <Outfitter @key="active.Ship.Kind" Game="active" Changed="SaveProgress" OnCrewDeparture="SaveDeparture" OpenShop="OpenPortShop" />
         }
         else if (screen == Screen.Taxes)
         {
-            <TaxMenu Game="active" SetRate="SetTaxRate" />
+            <TaxMenu Game="active" SetRate="SetTaxRate" SetUniversalRate="SetUniversalTaxRate" />
         }
         else
         {
-            <ChartView Game="active" Sailing="@sailing" Sail="Sail" NextDay="NextDay" Engage="Engage" />
+            <ChartView Game="active" Sailing="@sailing" Sail="Sail" NextDay="NextDay" Engage="Engage" OpenOutfitter="OpenOutfitter"
+                       ShowPortArrival="@(showPortArrival && !sailing && active.AtBasecamp && !showPortShop)"
+                       OpenPortShop="OpenPortShop" DismissPortArrival="() => showPortArrival = false" />
         }
         <footer class="game-footer">
             <span>@(storageFailed ? "Browser storage unavailable. Progress lasts until you close this page." : "Progress is saved in this browser.")</span>
@@ -67,12 +95,22 @@
 @code {
     private Campaign? campaign;
     private Battle? battle;
+    private Region? overlordIntro;
     private IJSObjectReference? browser;
     private enum Screen { Chart, Outfitter, Taxes }
     private Screen screen;
     private bool storageFailed;
     private bool confirmNew;
+    private bool showVictory;
+    private bool showPortArrival;
+    private bool showPortShop;
+    private int? dockedPort;
+    private ElementReference portShopButton;
+    private int? taxIncome;
+    private int taxNoticeVersion;
     private bool sailing;
+    private bool NavigationLocked => sailing || battle is not null || campaign?.Save.MercyOffer is not null ||
+        campaign?.VictoryPending == true || showVictory;
     private readonly CancellationTokenSource departure = new();
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -89,6 +127,7 @@
         catch (JSException) { storageFailed = true; }
         campaign = new(save);
         RespondToAttack();
+        UpdateDocking();
         await SaveProgress();
         StateHasChanged();
     }
@@ -115,15 +154,34 @@
             await SaveProgress();
         }
         catch (OperationCanceledException) when (departure.IsCancellationRequested) { }
-        finally { sailing = false; }
+        finally
+        {
+            sailing = false;
+            UpdateDocking();
+        }
     }
 
     private async Task NextDay()
     {
         if (sailing || battle is not null) return;
-        campaign!.NextDay();
+        taxIncome = campaign!.NextDay();
+        _ = HideTaxNotice(++taxNoticeVersion);
         RespondToAttack();
+        UpdateDocking();
         await SaveProgress();
+        if (browser is not null) await browser.InvokeVoidAsync("taxCollected");
+    }
+
+    private async Task HideTaxNotice(int version)
+    {
+        try
+        {
+            await Task.Delay(3400, departure.Token);
+            if (version != taxNoticeVersion) return;
+            taxIncome = null;
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (OperationCanceledException) when (departure.IsCancellationRequested) { }
     }
 
     private async Task SetTaxRate((int IslandId, int Rate) change)
@@ -132,16 +190,33 @@
         await SaveProgress();
     }
 
+    private async Task SetUniversalTaxRate(int rate)
+    {
+        campaign!.SetUniversalTaxRate(rate);
+        await SaveProgress();
+    }
+
     private void Engage()
     {
         if (!sailing && battle is null && campaign!.HasMannedCannon && campaign.IsThreat(campaign.BattleTarget))
-            battle = new(campaign);
+            PrepareBattle();
     }
 
     private void RespondToAttack()
     {
-        if (campaign!.Save.IncomingAttack.HasValue) battle = new(campaign);
+        if (campaign!.Save.MercyOffer is null && !campaign.VictoryPending && campaign.Save.IncomingAttack.HasValue)
+            PrepareBattle();
     }
+
+    private void PrepareBattle()
+    {
+        var target = campaign!.BattleTarget;
+        battle = new(campaign);
+        var region = SeaChart.Regions[target.Region];
+        overlordIntro = target.Encounter.Kind == EncounterKind.Overlord && region.PortraitSlug is not null ? region : null;
+    }
+
+    private void BeginBattle() => overlordIntro = null;
 
     private async Task SettleBattle(Battle result)
     {
@@ -150,14 +225,79 @@
         await SaveProgress();
     }
 
-    private void ReturnToChart() => battle = null;
+    private void ReturnToChart()
+    {
+        battle = null;
+        screen = Screen.Chart;
+        UpdateDocking();
+    }
+
+    private async Task ContinueAfterVictory()
+    {
+        campaign!.Save.VictorySeen = true;
+        showVictory = false;
+        screen = Screen.Chart;
+        RespondToAttack();
+        await SaveProgress();
+    }
+
+    private async Task AnswerMercy((bool Accept, CrewDeparture? Departure) choice)
+    {
+        if (!campaign!.AnswerMercyOffer(choice.Accept, choice.Departure?.PirateId)) return;
+        if (choice.Departure is { } departure) await SaveDeparture(departure);
+        else await SaveProgress();
+        ReturnToChart();
+    }
+
+    private Task TrimCrewForOffer(CrewDeparture departure) =>
+        campaign!.TrimCrewForOffer(departure.PirateId) ? SaveDeparture(departure) : Task.CompletedTask;
+
+    private Task SaveDeparture(CrewDeparture departure) => SaveCrewChange(departure.WalkPlank);
+
+    private async Task SaveCrewChange(bool walkPlank)
+    {
+        await SaveProgress();
+        if (browser is not null) await browser.InvokeVoidAsync("crewDeparture", walkPlank);
+    }
 
     private async Task NewCampaign()
     {
         campaign = new();
+        taxIncome = null;
+        taxNoticeVersion++;
         confirmNew = false;
+        showVictory = false;
         screen = Screen.Chart;
+        dockedPort = null;
+        UpdateDocking();
         await SaveProgress();
+    }
+
+    private void UpdateDocking()
+    {
+        int? port = campaign!.AtBasecamp ? campaign.Save.Position : null;
+        if (port == dockedPort) return;
+        dockedPort = port;
+        showPortArrival = port.HasValue;
+        showPortShop = false;
+    }
+
+    private void OpenPortShop()
+    {
+        if (sailing || campaign?.AtBasecamp != true) return;
+        showPortArrival = false;
+        showPortShop = true;
+    }
+
+    private void OpenOutfitter()
+    {
+        if (!NavigationLocked) screen = Screen.Outfitter;
+    }
+
+    private async Task ClosePortShop()
+    {
+        showPortShop = false;
+        if (campaign?.AtBasecamp == true) await portShopButton.FocusAsync(preventScroll: true);
     }
 
     private async Task SaveProgress()

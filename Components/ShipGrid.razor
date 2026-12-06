@@ -27,12 +27,14 @@
                 {
                     var cell = new DeckPosition(column, row, deck);
                     var mount = Game.MountAt(cell);
+                    var gunner = mount?.GunnerId is { } id ? Game.GetPirate(id) : null;
                     var fitted = mount?.Cannon is { } cannon ? Campaign.Cannons[(int)cannon].Name :
                         mount?.Barricade == true ? "Barricade" : "Empty";
-                    var label = $"Deck {deck + 1}, row {row + 1}, {Game.Ship.SideName(column)}: {fitted}";
+                    var label = $"Deck {deck + 1}, row {row + 1}, {Game.Ship.SideName(column)}: {fitted}" +
+                        (gunner is null ? "" : $" · {gunner.Name}, overall {gunner.Overall}");
                     var eligible = PickingGunner && mount?.Cannon is not null;
                     <g @key="cell" class="deck-cell @(cell == Selected ? "chosen" : null) @(eligible ? "gunner-target" : null)" transform="@Project(cell)"
-                       data-cell="@($"{cell.Column},{cell.Row},{cell.Deck}")" data-mounted="@(mount is not null ? "true" : null)"
+                       data-cell="@($"{cell.Column},{cell.Row},{cell.Deck}")" data-mounted="@(Game.CanOutfit && mount is not null ? "true" : null)"
                        role="@(active ? "button" : null)" tabindex="@(active ? 0 : null)"
                        aria-label="@(active ? label : null)" aria-pressed="@(active ? cell == Selected : null)"
                        @onclick="() => Choose(cell, active)" @onkeydown="args => KeySelect(args, cell, active)">
@@ -45,7 +47,13 @@
                             <g transform="translate(-14 -16)" class="grid-equipment">
                                 <EquipmentIcon Cannon="mount.Cannon" Barricade="mount.Barricade" Size="28" />
                             </g>
-                            @if (mount.GunnerId.HasValue) { <circle class="grid-gunner" cx="-13" cy="1" r="3" /> }
+                            @if (gunner is not null)
+                            {
+                                <g class="grid-crew-shield" transform="translate(-17 0)" aria-hidden="true">
+                                    <path d="M-8 -10H8V0Q8 5 0 8Q-8 5 -8 0Z" />
+                                    <text y="1" text-anchor="middle">@gunner.Overall</text>
+                                </g>
+                            }
                         }
                     </g>
                 }

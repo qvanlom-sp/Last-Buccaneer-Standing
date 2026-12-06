@@ -10,6 +10,10 @@
         <stop offset="55%" stop-color="#ff963f" stop-opacity=".46" />
         <stop offset="100%" stop-color="#f04c22" stop-opacity="0" />
     </radialGradient>
+    <image id="effect-barrel" href="art/effects/explosive-barrel.png" x="-17" y="-26" width="34" height="44" />
+    <radialGradient id="poison-core" cx="35%" cy="32%">
+        <stop stop-color="#ecffd1" /><stop offset="43%" stop-color="#86d357" /><stop offset="100%" stop-color="#286633" />
+    </radialGradient>
 </defs>
 <g class="battle-effects" aria-hidden="true">
     @if (Fight.Hazard is { } hazard)
@@ -23,8 +27,7 @@
                 {
                     var barrelX = Math.Max(0, warning.StrikeAt - Fight.Time) * 170;
                     <g transform="@Position(barrelX, 0)" class="hazard-barrel">
-                        <rect x="-10" y="-14" width="20" height="28" rx="5" />
-                        <path d="M-10 -7h20m-20 14h20" />
+                        <use href="#effect-barrel" />
                     </g>
                 }
                 else if (hazard.Kind == HazardKind.Kraken)
@@ -42,7 +45,7 @@
             <g class="poison-ball" transform="@Position(hazard.PoisonX, poisonY)">
                 <image href="art/effects/poison-cloud.png" x="2" y="-16" width="48" height="32"
                        preserveAspectRatio="none" />
-                <circle r="10" />
+                <circle r="10" fill="url(#poison-core)" stroke="#d6f9a3" />
             </g>
         }
         @if (hazard.Kind == HazardKind.Skeletons)

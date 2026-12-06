@@ -1,0 +1,248 @@
+@font-face {
+    font-family: "IM Fell English SC";
+    src: url("fonts/IMFeENsc28P.ttf") format("truetype");
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Pirata Numerals";
+    src: url("fonts/PirataOne-Regular.ttf") format("truetype");
+    font-display: swap;
+    font-weight: 100 900;
+    unicode-range: U+0030-0039, U+00BC-00BE;
+}
+
+:root {
+    --ink: #f2eadc;
+    --muted: #c0b9a9;
+    --line: #605043;
+    --panel: #1d2223;
+    --gold: #f3c783;
+    --display-font: "Pirata Numerals", "IM Fell English SC", Georgia, serif;
+    --wood: url("art/ui/chipped-walnut.jpg");
+    --iron: url("art/ui/hammered-iron.jpg");
+    --brass: url("art/ui/worn-brass.jpg");
+    --chart-cloth: url("art/ui/chart-cloth.jpg");
+    --merchant-marker: #ffdf53;
+    --port-marker: #ff7b76;
+    --owned-port-marker: #85eb96;
+    --ship-marker: #fff;
+    font-family: "Pirata Numerals", system-ui, sans-serif;
+}
+
+body {
+    background: radial-gradient(ellipse at 50% 3%, #51352072, #0c1113f5 78%),
+        var(--wood) center top / 600px auto, #121517;
+}
+h1, h2, h3, .port-shop h3, .station-summary h3 {
+    font-family: var(--display-font); font-weight: 400; line-height: 1.12;
+}
+.masthead {
+    margin-bottom: .75rem; padding: .65rem 1.05rem;
+    border-block: 1px solid #926d47; box-shadow: 0 5px 18px #0007, inset 0 0 15px #0008;
+    background: linear-gradient(90deg, #37211450, #1b1713b8), var(--wood) center 46% / 600px auto;
+}
+.brand h1 {
+    color: #ffe2a9; font-size: clamp(1.7rem, 4.15vw, 3.1rem); letter-spacing: normal;
+    text-shadow: 0 2px 2px #130a05;
+}
+.brand-mark {
+    flex: 0 0 auto; width: 3.35rem; height: auto; aspect-ratio: 1; border: 2px solid #c29258;
+    border-radius: 50%; color: #ffe6b7;
+    background: radial-gradient(#2b221754, #2b2217cf), var(--brass) center / 130px;
+    box-shadow: 0 2px 7px #000a, inset 0 0 0 2px #382719, inset 0 0 0 3px #b58a55;
+}
+.brand-mark svg { width: 66%; filter: drop-shadow(0 1px 0 #140d06); }
+.music-player {
+    border-color: #776454; border-radius: 6px;
+    background: linear-gradient(110deg, #1c2424cf, #211f1ce6), var(--iron) center / 280px auto, var(--panel);
+}
+.game-nav { flex-wrap: wrap; gap: .4rem; }
+.doubloon-count { padding: .25rem .4rem .25rem 0; border-right: 1px solid var(--line); }
+.bank-nav .nav-tab { padding: .32rem .48rem; font-size: .83rem; white-space: nowrap; }
+.tax-notice {
+    position: absolute; top: calc(100% + .45rem); left: .75rem; pointer-events: none;
+}
+.tax-notice span {
+    display: block; padding: .55rem .75rem; color: #ffe4aa; background: #2f2619;
+    border: 1px solid #d6a758; border-radius: 5px; box-shadow: 0 5px 15px #0008; font-weight: 700;
+}
+.nav-tab {
+    color: var(--ink); border: 1px solid #706052; border-bottom-color: #40342b; border-radius: 4px;
+    padding: .6rem .95rem; background: linear-gradient(#2b2923b8, #201c18ee), var(--iron) center / 200px;
+}
+.nav-tab.selected {
+    color: #ffe5b1; border-color: #c9985c; box-shadow: inset 0 1px #e9bc8350, 0 2px 4px #0008;
+    background: linear-gradient(#61482caa, #372616ed), var(--brass) center / 200px;
+}
+.panel {
+    border-color: #806850; border-radius: 7px;
+    background: linear-gradient(135deg, #2b2b26e8, #181e20ef), var(--iron) center / 320px auto, var(--panel);
+    box-shadow: 0 8px 25px #02040778, inset 0 0 0 1px #100c09, inset 0 1px #ac8d6560;
+}
+.panel-heading {
+    border-bottom: 1px solid #6e533c; padding-block: .85rem;
+    background: linear-gradient(110deg, #24191263, #1d1b17ee), var(--wood) center 33% / 600px auto;
+}
+.panel-heading h2, .side-panel h2 { color: #ffe6b5; }
+.side-panel { background: linear-gradient(130deg, #30271de0, #151c20f2), var(--iron) center / 320px, var(--panel); }
+.button {
+    border-color: #82715d; border-radius: 4px; color: var(--ink);
+    background: linear-gradient(#48443bc2, #24231ff2), var(--iron) center / 160px;
+    box-shadow: inset 0 1px 0 #fff2d025, 0 2px 3px #0004;
+}
+.button:hover:not(:disabled) { background: #53483a; border-color: #c29c70; }
+.button.primary {
+    color: #221709; border-color: #ffe0a6; font-weight: 750;
+    background: linear-gradient(#ffd792ed, #d79b57ed), var(--brass) center / 160px;
+}
+.button.primary:hover:not(:disabled) { background: #ffdc9d; }
+.button.danger { color: #ffc4b5; border-color: #ae7060; }
+.port-arrival {
+    position: absolute; z-index: 1; inset-inline-start: 50%; inset-block-end: .65rem; transform: translateX(-50%);
+    width: max-content; max-width: calc(100% - 6.5rem); display: flex; align-items: center; gap: .45rem;
+    padding: .45rem .55rem; background: linear-gradient(100deg, #392619b8, #1d2526fa), var(--wood) center 46% / 600px;
+}
+.port-arrival h2 { margin-inline: .2rem; font-size: 1.12rem; color: #ffe6b5; }
+.port-arrival .button { padding: .27rem .52rem; min-height: 2.1rem; white-space: nowrap; font-size: .86rem; }
+.port-arrival-dismiss { min-width: 2rem; }
+.port-shop .panel-heading { background: linear-gradient(90deg, #38261de6, #211b16f5), var(--wood) center / 600px; }
+.chart-scroll, .deck-plan { background: linear-gradient(#081c2470, #0a1c249f), var(--chart-cloth) center / 320px; }
+.map-overview, .chart-camera-controls button, .chart-route-cost { border-color: #ab8c61; background: #202723; }
+.atlas-region-labels text, .atlas-geography, .atlas-port-name { font-family: var(--display-font); }
+.sailing-key span { display: inline-flex; align-items: center; gap: .26rem; }
+.sailing-key svg, .chart-camera-controls svg { width: 1.1rem; height: 1.1rem; }
+.chart-camera-controls svg { display: block; margin: auto; }
+.nautical-mark { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
+.nautical-mark .mark-solid { fill: currentColor; }
+.nautical-mark .mark-detail { fill: none; stroke: #364247; stroke-width: 1; }
+.nautical-mark :is(.skull-fill, .port-home) { stroke: none; }
+.merchant-color, .map-marker.merchant { color: var(--merchant-marker); }
+.port-color, .map-marker.island-marker { color: var(--port-marker); }
+.owned-port-color, .map-marker.island-marker.controlled { color: var(--owned-port-marker); }
+.your-ship-color, .sailing-marker, .minimap-ship { color: var(--ship-marker); }
+.map-marker { color: var(--gold); }
+.map-marker.pirate { color: var(--coral); }
+.map-marker.overlord { color: #fff0db; }
+.map-marker > circle { fill: #172225; stroke: currentColor; }
+.map-marker .nautical-mark circle { fill: none; }
+.map-marker.island-marker.controlled > circle { fill: #173d34; }
+.map-marker.island-marker:not(.controlled) > circle { fill: #402325; }
+.map-marker.overlord > circle { fill: #5a2027; stroke: #efa39d; }
+.port-revolt-badge { color: #ffe6ce; }
+.port-revolt-badge > circle { fill: #753637; stroke: #ffaca5; stroke-width: 1.15; }
+:is(.sailing-marker, .minimap-ship) .mark-solid { stroke: #151a19; }
+.chart-actions, .roster-pages { display: flex; align-items: center; gap: .65rem; }
+.dashboard .panel-heading { padding-block: .38rem; }
+.dashboard .panel-heading h2 { font-size: 1.35rem; }
+.dashboard .panel-heading .button { min-height: 2rem; padding-block: .3rem; }
+.dashboard .moves strong { font-size: 1.05rem; }
+.roster-pages { justify-content: space-between; margin-top: .65rem; font-variant-numeric: tabular-nums; }
+.roster-pages button { min-width: 2.75rem; }
+.field-select {
+    width: 100%; min-height: 2.6rem; padding: .35rem .5rem; color: var(--ink);
+    border: 1px solid #8c7051; border-radius: 4px; background: #181d1e;
+}
+.chart-side label { display: block; margin: .6rem 0 .3rem; color: var(--muted); font-size: .86rem; }
+.port-index-status { margin: .55rem 0 .2rem; font-size: .85rem; }
+.outfitter-jumps { display: none; }
+.equipment-palette, .crew-panel, .layout-instructions p { scroll-margin-top: 4.5rem; }
+.equipment-tool { background: linear-gradient(#3b342aa8, #211e19e8), var(--iron) center / 200px; }
+.equipment-tool:not(:disabled):hover, .equipment-tool[aria-pressed="true"] {
+    background: linear-gradient(#574337a8, #32251ae8), var(--brass) center / 200px;
+}
+.pirate-card {
+    border-color: #8a7054;
+    background: linear-gradient(135deg, #392d23c5, #202426ea 65%), var(--iron) center / 220px;
+}
+.pirate-card.selected { background: linear-gradient(135deg, #604427ab, #2c281eeb), var(--brass) center / 220px; }
+.crew-filters { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .55rem; }
+.crew-station-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+.crew-station-actions .button { padding-inline: .55rem; font-size: .87rem; }
+.crew-filters .button { min-height: 2.15rem; padding: .3rem .45rem; font-size: .8rem; }
+.crew-filters .button[aria-pressed="true"] { border-color: var(--gold); background: #4d3724; }
+.crew-filters .filter-assigned { color: #b4f4de; }
+.crew-filters .filter-unassigned { color: #ffe3a3; }
+.crew-empty { margin-top: .65rem; }
+.pirate-card[data-assignment="assigned"] { border-left: 3px solid #68c9ae; }
+.pirate-card[data-assignment="unassigned"] { border-left: 3px solid #d4a964; }
+.crew-badge {
+    display: inline-block; margin-top: .3rem; padding: .08rem .35rem; border-radius: 3px;
+    font-size: .69rem; font-weight: 750; letter-spacing: .035em; line-height: 1.35;
+}
+[data-assignment="assigned"] .crew-badge { color: #c3f6e5; background: #1b4b40; }
+[data-assignment="unassigned"] .crew-badge { color: #ffdf9e; background: #574326; }
+.crew-release-plan { min-inline-size: 0; margin: 0; padding: .65rem .75rem .85rem; border: 1px solid #98704e; border-radius: 5px; }
+.crew-release-plan legend { color: var(--gold); font-family: var(--display-font); font-size: 1.3rem; }
+.crew-release-list {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+    gap: .4rem; margin: .75rem 0;
+}
+.crew-release-list label {
+    display: flex; align-items: center; gap: .45rem; padding: .4rem .5rem; border: 1px solid var(--line); border-radius: 4px;
+}
+.crew-release-list label:has(input:checked) { border-color: var(--gold); background: #5437206e; }
+.crew-release-list input { accent-color: var(--gold); }
+.crew-release-list small { display: block; color: var(--muted); }
+.crew-release-actions { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; }
+.crew-release-actions span { flex: 1 1 9rem; color: var(--muted); }
+.featured-recruit {
+    border-color: #d6a65e; background: linear-gradient(125deg, #57311b5e, #28221bdf 58%), var(--brass) center / 300px;
+}
+.featured-recruit .pirate-identity strong { font-family: var(--display-font); font-weight: 400; }
+.pirate-rating b, .victory-content dd { font-family: var(--display-font); }
+.overlord-introduction, .campaign-victory {
+    background: radial-gradient(ellipse at 30% 8%, #573d23a0, #1a2326ed 73%), var(--iron) center / 320px;
+}
+.gate rect { fill-opacity: .23; stroke-width: 1.3; stroke-dasharray: none; }
+.gate-rail { fill: none; stroke: currentColor; stroke-opacity: .56; stroke-width: .75; }
+.gate-rivet { fill: #ffe2a7; stroke: #2b2620; stroke-width: .55; }
+.battle-status { padding-top: .55rem; }
+.battle-result {
+    width: min(100%, 35rem); margin-inline: auto; padding: clamp(.9rem, 3vw, 1.65rem);
+    text-align: center; border-color: #b88b55;
+    background: linear-gradient(120deg, #33271dd9, #1a2023f3), var(--wood) center / 600px;
+}
+.battle-result h2 { margin: .25rem 0; color: #ffe1a5; font-size: clamp(2rem, 5vw, 3.3rem); }
+.battle-result h2:focus { outline: none; }
+.battle-result .battle-outcome { color: var(--ink); margin-bottom: .35rem; }
+.battle-prize { display: block; color: var(--gold); margin-bottom: .75rem; font-size: 1.3rem; }
+.battle-loss { color: var(--coral); }
+.battle-result .mercy-choice { border-top: 1px solid var(--line); padding-top: .65rem; }
+.battle-result > .button { margin-top: .35rem; }
+
+@media (max-width: 1040px) {
+    .outfit { grid-template-areas: "layout layout" "equipment crew"; }
+    .outfitter-jumps { display: flex; gap: .45rem; padding: 0 1.15rem .65rem; }
+    .outfitter-jumps > .button { flex: 1; }
+}
+@media (min-width: 881px) and (min-height: 550px) {
+    .game-shell:has(.dashboard) {
+        display: flex; flex-direction: column; height: 100dvh; padding-block: .65rem;
+    }
+    .game-shell:has(.dashboard) > :is(.masthead, .music-player, .game-footer) { flex: 0 0 auto; }
+    .dashboard { flex: 1 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+    .dashboard > .chart-panel { min-height: 0; display: flex; flex-direction: column; }
+    .dashboard .chart-scroll { flex: 1 1 auto; min-height: 0; }
+    .dashboard .chart { height: 100%; min-height: 0; }
+    .dashboard .chart-key { flex: 0 0 auto; padding: .45rem .7rem; gap: .25rem .75rem; }
+    .chart-side { align-self: start; gap: .55rem; }
+    .chart-side .side-panel { padding: .65rem .8rem; }
+    .chart-side .encounter-detail { padding-top: .45rem; margin: .52rem 0; }
+    .chart-side .report { padding: .5rem .7rem; font-size: .86rem; }
+    .game-shell:has(.dashboard) .game-footer { margin-top: .3rem; }
+}
+@media (max-width: 530px) {
+    .masthead { padding-inline: .75rem; }
+    .brand-mark { width: 2.65rem; }
+    .metrics { gap: .45rem; }
+    .metrics div { min-width: 0; padding-left: .5rem; }
+    .chart-actions { align-items: center; gap: .4rem; }
+    .chart-actions .button { min-height: 2.15rem; white-space: nowrap; }
+    .outfit { grid-template-columns: minmax(0, 1fr); grid-template-areas: "layout" "equipment" "crew"; }
+    .equipment-tools { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); }
+    .equipment-palette, .crew-panel, .layout-instructions p { scroll-margin-top: 6.5rem; }
+    .crew-roster { display: grid; grid-template-columns: minmax(0, 1fr); }
+    .port-arrival { flex-wrap: wrap; justify-content: center; max-width: calc(100% - 6rem); row-gap: .2rem; }
+    .port-arrival h2 { flex-basis: 100%; text-align: center; }
+}

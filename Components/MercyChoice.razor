@@ -1,0 +1,49 @@
+<section class="mercy-choice" aria-label="Mercy recruit">
+    <h3>A gunner begs for mercy</h3>
+    <p>Spare them and they’ll join your crew for free.</p>
+    <PirateCardView Card="Card" Status="Free to recruit" Featured="true" />
+    @if (Game.CrewFull)
+    {
+        <p>Crew full (@Game.Loadout.Crew.Count / @Game.Ship.CrewCapacity). Dismiss a crewmate to make room.</p>
+        @if (Game.Loadout.Crew.Count > Game.Ship.CrewCapacity)
+        {
+            <CrewDismissal Game="Game" OnDismiss="TrimCrew" />
+        }
+        else
+        {
+            <CrewDismissal Game="Game" OnDismiss="Replace" Suffix=" and recruit" />
+        }
+    }
+    else if (Game.Loadout.Crew.Count > 0)
+    {
+        <details>
+            <summary>Replace a crewmate</summary>
+            <CrewDismissal Game="Game" OnDismiss="Replace" Suffix=" and recruit" />
+        </details>
+    }
+    <div class="mercy-actions">
+        @if (!Game.CrewFull)
+        {
+            <button type="button" class="button primary" disabled="@answering" @onclick="() => Decide(true)">Spare and recruit</button>
+        }
+        <button type="button" class="button" disabled="@answering" @onclick="() => Decide(false)">Decline</button>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public PirateCard Card { get; set; } = default!;
+    [Parameter, EditorRequired] public Campaign Game { get; set; } = default!;
+    [Parameter, EditorRequired] public EventCallback<(bool Accept, CrewDeparture? Departure)> Answer { get; set; }
+    [Parameter] public EventCallback<CrewDeparture> TrimCrew { get; set; }
+    private bool answering;
+
+    private Task Replace(CrewDeparture departure) => Decide(true, departure);
+
+    private async Task Decide(bool accept, CrewDeparture? departure = null)
+    {
+        if (answering) return;
+        answering = true;
+        try { await Answer.InvokeAsync((accept, departure)); }
+        finally { answering = false; }
+    }
+}

@@ -1,8 +1,13 @@
 const settingsKey = `blackwake:effects:v1:${new URL(".", import.meta.url).pathname}`;
 const sounds = new Map();
 const samples = new Map();
-const mixLevels = { cannon: .61, splash: .64, explosion: .92 };
+const decoding = new Map();
+const mixLevels = {
+    cannon: .61, splash: .64, explosion: .92, honor: .68, plank: .76,
+    lightning: .82, poison: .74, kraken: .78, barrels: .82, skeletons: .53, coins: .92
+};
 let context;
+let resume;
 let master;
 let volume = 60;
 let muted = false;
@@ -31,12 +36,19 @@ function unlock(event) {
         master.gain.value = muted ? 0 : volume / 100;
         master.connect(context.destination);
         for (const [name, data] of samples) {
-            data.then(bytes => bytes ? context.decodeAudioData(bytes) : null)
+            const decoded = data.then(bytes => bytes ? context.decodeAudioData(bytes) : null)
                 .then(buffer => { if (buffer) sounds.set(name, buffer); })
                 .catch(() => {});
+            decoding.set(name, decoded);
         }
     }
-    if (context.state !== "running" && context.state !== "closed") void context.resume().catch(() => {});
+    if (context.state !== "running" && context.state !== "closed") resume = context.resume().catch(() => {});
+}
+
+export async function playTaxSound() {
+    if (!context || muted || !volume) return;
+    await Promise.all([resume, decoding.get("coins")]);
+    playEffects(["coins"]);
 }
 
 export function mount(settings) {
