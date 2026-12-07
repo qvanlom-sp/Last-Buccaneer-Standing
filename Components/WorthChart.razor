@@ -67,7 +67,7 @@
             <p class="worth-focus" role="status"><strong>Day @focused.Day · @focused.Value.ToString("N0") Doubloons</strong> @focused.Detail</p>
             @if (Game.Save.VictoryScore is { } victory)
             {
-                <p class="gold">Leaderboard result locked on day @victory.Day at @victory.NetWorth.ToString("N0") Doubloons.</p>
+                <p class="gold">Campaign finished on day @victory.Day with @victory.NetWorth.ToString("N0") Doubloons in net worth.</p>
             }
         </div>
         <aside class="worth-events" aria-label="Recent campaign events">

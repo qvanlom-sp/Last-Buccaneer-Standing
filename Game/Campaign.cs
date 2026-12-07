@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace Blackwake.Game;
 
 public enum CannonKind { Roundshot, Heavy, Scatter, Fire, Rapid }
-public enum UpgradeKind { Hull, Rigging }
+public enum UpgradeKind { Hull, Rigging, Sails, CrowsNest }
 
 public sealed record CannonSpec(string Name, string Description, int Cost, float Damage, float Reload, float Speed);
 public sealed record UpgradeSpec(string Name, string Description, int Cost);
@@ -28,7 +28,7 @@ public sealed class CampaignSave
     public CannonKind?[]? Layout { get; set; }
     public Loadout? Loadout { get; set; }
     public int[] Stock { get; set; } = [2, 0, 0, 0, 0];
-    public int[] Upgrades { get; set; } = [0, 0];
+    public int[] Upgrades { get; set; } = [0, 0, 0, 0];
     public HashSet<int> Revealed { get; set; } = [];
     public HashSet<int> Cleared { get; set; } = [];
     public HashSet<int> SecuredRegions { get; set; } = [];
@@ -75,7 +75,9 @@ public sealed partial class Campaign
     public static readonly UpgradeSpec[] Improvements =
     [
         new("Reinforced hull", "+18% hull at levels 1–3, then +10% per level", 78),
-        new("Improved rigging", "+12% speed at levels 1–3, then +5% per level", 66)
+        new("Improved rigging", "+12% speed at levels 1–3, then +5% per level", 66),
+        new("Sails", "+10% of base daily moves per level", 90),
+        new("Crow’s Nest", "+1 tile of scouting range per level", 75)
     ];
 
     public Campaign(CampaignSave? save = null)
@@ -93,6 +95,12 @@ public sealed partial class Campaign
             var stock = Save.Stock;
             Array.Resize(ref stock, Cannons.Length);
             Save.Stock = stock;
+        }
+        if (Save.Upgrades.Length < Improvements.Length)
+        {
+            var upgrades = Save.Upgrades;
+            Array.Resize(ref upgrades, Improvements.Length);
+            Save.Upgrades = upgrades;
         }
         InitializeFleet();
         RemoveRetiredPorts();
@@ -156,7 +164,9 @@ public sealed partial class Campaign
     private double UpgradeScale(UpgradeKind kind, double early, double advanced) =>
         1 + Math.Min(3, Level(kind)) * early + Math.Max(0, Level(kind) - 3) * advanced;
     public int Speed => (int)Math.Round(Ship.Speed * SpeedScale);
-    public int DailyMoves => (int)Math.Round(Ship.Moves * SpeedScale, MidpointRounding.AwayFromZero);
+    public int DailyMoves => (int)Math.Round(Ship.Moves * (SpeedScale + .10 * Level(UpgradeKind.Sails)),
+        MidpointRounding.AwayFromZero);
+    public int ScoutingRange => 4 + Level(UpgradeKind.CrowsNest);
     public int MovesLeft => Math.Max(0, DailyMoves - Save.SailedToday);
     public bool ShouldAutoEndDay(bool deferLocalMystery = false) =>
         Save.AutoEndDay && MovesLeft == 0 && !Save.IncomingAttack.HasValue && Save.MercyOffer is null &&
@@ -305,6 +315,7 @@ public sealed partial class Campaign
     {
         if (Level(upgrade) >= MaxUpgrade || !PayAtBasecamp(UpgradeCost(upgrade))) return false;
         Save.Upgrades[(int)upgrade]++;
+        if (upgrade == UpgradeKind.CrowsNest) Reveal();
         return true;
     }
 
@@ -369,12 +380,12 @@ public sealed partial class Campaign
         };
         RecordWorth(target.Kind == EncounterKind.Merchant ? WorthEvent.Raid : WorthEvent.Victory,
             $"{Save.Report.Title} · {target.Name} · +{battle.Prize:N0} Doubloons");
-        if (!hadWon && Save.VictoryDay.HasValue) RecordWorth(WorthEvent.Victory, "Campaign won · leaderboard score locked");
+        if (!hadWon && Save.VictoryDay.HasValue) RecordWorth(WorthEvent.Victory, "Campaign won · final run score recorded");
     }
 
     private void Reveal()
     {
-        const int sight = 4;
+        var sight = ScoutingRange;
         var row = Save.Position / SeaChart.Columns;
         var column = Save.Position % SeaChart.Columns;
         for (var y = Math.Max(0, row - sight); y <= Math.Min(SeaChart.Rows - 1, row + sight); y++)

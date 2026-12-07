@@ -1,6 +1,6 @@
 namespace Blackwake.Game;
 
-public enum DiscountItem { Roundshot, Heavy, Scatter, Fire, Rapid, Barricade, Hull, Rigging }
+public enum DiscountItem { Roundshot, Heavy, Scatter, Fire, Rapid, Barricade, Hull, Rigging, Sails, CrowsNest }
 
 public sealed record PortDiscount(DiscountItem Item, int Percent)
 {
@@ -9,6 +9,8 @@ public sealed record PortDiscount(DiscountItem Item, int Percent)
         DiscountItem.Barricade => "Barricades",
         DiscountItem.Hull => "Reinforced hull",
         DiscountItem.Rigging => "Improved rigging",
+        DiscountItem.Sails => "Sails",
+        DiscountItem.CrowsNest => "Crow’s Nest",
         _ => Campaign.Cannons[(int)Item].Name
     };
 }
@@ -20,8 +22,8 @@ public sealed partial class Campaign
         new(DiscountItem.Rapid, 20), new(DiscountItem.Barricade, 18), new(DiscountItem.Heavy, 18),
         new(DiscountItem.Rigging, 16), new(DiscountItem.Hull, 14), new(DiscountItem.Fire, 16),
         new(DiscountItem.Scatter, 20), new(DiscountItem.Roundshot, 23), new(DiscountItem.Rapid, 23),
-        new(DiscountItem.Barricade, 22), new(DiscountItem.Heavy, 22), new(DiscountItem.Hull, 19),
-        new(DiscountItem.Rigging, 21), new(DiscountItem.Fire, 22), new(DiscountItem.Rapid, 26),
+        new(DiscountItem.CrowsNest, 22), new(DiscountItem.Heavy, 22), new(DiscountItem.Hull, 19),
+        new(DiscountItem.Rigging, 21), new(DiscountItem.Fire, 22), new(DiscountItem.Sails, 26),
         new(DiscountItem.Hull, 24), new(DiscountItem.Scatter, 25)
     ];
 
@@ -43,7 +45,14 @@ public sealed partial class Campaign
         Improvements[(int)kind].Cost + level * (kind == UpgradeKind.Hull ? 62 + 25 * level : 52 + 22 * level);
 
     public int UpgradeCost(UpgradeKind kind) =>
-        Discount(UpgradeListPrice(kind, Level(kind)), kind == UpgradeKind.Hull ? DiscountItem.Hull : DiscountItem.Rigging);
+        Discount(UpgradeListPrice(kind, Level(kind)), kind switch
+        {
+            UpgradeKind.Hull => DiscountItem.Hull,
+            UpgradeKind.Rigging => DiscountItem.Rigging,
+            UpgradeKind.Sails => DiscountItem.Sails,
+            UpgradeKind.CrowsNest => DiscountItem.CrowsNest,
+            _ => throw new ArgumentOutOfRangeException(nameof(kind))
+        });
 
     private int Discount(int price, DiscountItem item) =>
         LocalDiscount.Item == item ? (int)((price * (100L - LocalDiscount.Percent) + 50) / 100) : price;

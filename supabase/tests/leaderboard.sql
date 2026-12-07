@@ -12,6 +12,7 @@ declare
     account_id text;
     run uuid := gen_random_uuid();
     other_run uuid := gen_random_uuid();
+    tied_run uuid := gen_random_uuid();
 begin
     if has_schema_privilege(current_user, 'buccaneer_private', 'USAGE')
        or has_schema_privilege('authenticated', 'buccaneer_private', 'USAGE') then
@@ -48,19 +49,36 @@ begin
         raise exception 'A superseded session must not submit a score.';
     end if;
     if public.buccaneer_submit_score(active_token, 50, 20, 1000, false, run) <> 204
-       or public.buccaneer_submit_score(active_token, 5, 1, 170, false, other_run) <> 204 then
+       or public.buccaneer_submit_score(active_token, 75, 11, 1200, false, other_run) <> 204 then
         raise exception 'Score submission failed.';
     end if;
     if not exists (select 1 from public.buccaneer_leaderboard() b where b.username = name and b.day = 20) then
-        raise exception 'A fresh campaign must not overwrite a better one.';
+        raise exception 'A replay must finish before replacing an existing score.';
     end if;
     if public.buccaneer_submit_score(active_token, 100, 21, 1300, true, run) <> 204
-       or public.buccaneer_submit_score(active_token, 100, 22, 8000, true, run) <> 204 then
+       or public.buccaneer_submit_score(active_token, 100, 20, 8000, true, run) <> 204
+       or public.buccaneer_submit_score(active_token, 100, 22, 8000, true, other_run) <> 204
+       or public.buccaneer_submit_score(active_token, 100, 21, 1200, true, other_run) <> 204 then
         raise exception 'Victory sync failed.';
     end if;
     if not exists (select 1 from public.buccaneer_leaderboard() b where b.username = name and
         b.completion = 100 and b.day = 21 and b."netWorth" = 1300 and b.finished) then
-        raise exception 'A recorded victory must be immutable.';
+        raise exception 'The same run, slower victories, and lower-worth ties must preserve the ranked victory.';
+    end if;
+    if public.buccaneer_submit_score(active_token, 100, 20, 1100, true, other_run) <> 204 then
+        raise exception 'Faster victory submission failed.';
+    end if;
+    if not exists (select 1 from public.buccaneer_leaderboard() b where b.username = name and
+           b.day = 20 and b."netWorth" = 1100 and b.finished) then
+        raise exception 'A faster victory must win even with less net worth.';
+    end if;
+    if public.buccaneer_submit_score(active_token, 100, 20, 1200, true, tied_run) <> 204
+       or public.buccaneer_submit_score(active_token, 99, 10, 9999, false, gen_random_uuid()) <> 204 then
+        raise exception 'Tiebreak or restart submission failed.';
+    end if;
+    if not exists (select 1 from public.buccaneer_leaderboard() b where b.username = name and
+           b.day = 20 and b."netWorth" = 1200 and b.finished) then
+        raise exception 'A tied victory with greater net worth must win and survive a restart.';
     end if;
     perform public.buccaneer_logout(active_token);
     if public.buccaneer_session(active_token) is not null or

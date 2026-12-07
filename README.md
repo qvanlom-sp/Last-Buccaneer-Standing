@@ -14,11 +14,11 @@ Local previews use the Supabase project configured in `wwwroot/leaderboard-confi
 
 ## Accounts and captain rankings
 
-Enter a username of 1–64 characters and a four-digit game passkey on the main menu. **Continue** signs you in or creates a captain when the name is new. Each captain’s campaign stays in the browser where it was played. The public leaderboard shares each captain’s name, completion, days, and net worth. A campaign on another device can replace an unfinished ranked run by exceeding its completion percentage.
+Enter a username of 1–64 characters and a four-digit game passkey on the main menu. **Continue** signs you in or creates a captain when the name is new. Each captain’s campaign stays in the browser where it was played. The public leaderboard shares each captain’s name, completion, days, and net worth. Restarting keeps the existing entry until a new campaign wins. A new victory replaces an unfinished entry or a slower victory. For victories on the same day, higher net worth wins.
 
 **Net worth** includes Doubloons, every owned ship, mounted and reserve equipment counted once, each purchased upgrade level, and the crew aboard. Paid crew count at their hire costs. Free crew are valued at twice their Overall rating. The chart records campaign days and highlights raids, victories, defeats, retreats, and port revolts. Select a marker or log entry for details.
 
-Winning locks the leaderboard at the day, completion, and net worth achieved on victory. The ship’s log and net-worth graph keep updating as you play. Rankings use browser-reported game stats and are intended for casual play.
+Winning records that run’s final day, completion, and net worth. The ship’s log and net-worth graph keep updating as you play. Rankings use browser-reported game stats and are intended for casual play.
 
 ## Play
 
@@ -65,8 +65,8 @@ The workflow publishes the Blazor static files. Relative URLs support hosting un
 
 ### Enable shared accounts on the published site
 
-1. Open the project’s **SQL Editor** in Supabase and run the [leaderboard migration](supabase/migrations/20261206000000_leaderboard.sql), then the [unified sign-in migration](supabase/migrations/20261206000001_unified_sign_in.sql). They preserve existing Supabase accounts when reapplied.
+1. Open the project’s **SQL Editor** in Supabase and run the [leaderboard migration](supabase/migrations/20261206000000_leaderboard.sql), the [unified sign-in migration](supabase/migrations/20261206000001_unified_sign_in.sql), then the [leaderboard replays migration](supabase/migrations/20261207000000_leaderboard_replays.sql). For an existing project with accounts working, run only the replay migration.
 2. Set `projectUrl` and `publishableKey` in [leaderboard-config.json](wwwroot/leaderboard-config.json). GitHub Pages publishes this file as-is. Use the project's `sb_publishable_` key here. Keep database passwords and server-side keys out of the repository.
 3. Rerun the Pages workflow after publishing the changes. The local preview and published game both call the configured Supabase project directly.
 
-The database hashes passkeys, limits repeated sign-in attempts, and locks victory scores. The Supabase leaderboard starts fresh.
+The database hashes passkeys and limits repeated sign-in attempts.

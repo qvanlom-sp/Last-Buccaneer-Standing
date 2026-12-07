@@ -55,6 +55,7 @@
         <div class="ship-readout" aria-label="Ship stats">
             <span><b>@Game.Hull</b> hull</span><span><b>@Game.Speed</b> steering speed</span>
             <span><b>@Game.DailyMoves</b> moves / day</span>
+            <span><b>@Game.ScoutingRange</b> scouting range</span>
         </div>
         <div class="outfitter-jumps" aria-label="Outfitter tools">
             <button type="button" class="button" @onclick="() => equipmentPanel.FocusAsync().AsTask()">Equipment</button>
