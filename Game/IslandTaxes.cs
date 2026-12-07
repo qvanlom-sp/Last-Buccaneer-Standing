@@ -19,7 +19,7 @@ public static class IslandTaxes
     public const int MaximumRate = 30;
     public const string RevoltTitle = "Port revolt";
     public static int DailyEstimate(SeaTile island, int rate) =>
-        ((island.Region == 0 ? 90 : 115 + SeaChart.Difficulty(island.Region) * 65) * rate + 50) / 100;
+        ((island.Region == 0 ? 52 : 76 + SeaChart.Difficulty(island.Region) * 34) * rate + 50) / 100;
 }
 
 public sealed partial class Campaign
@@ -74,6 +74,8 @@ public sealed partial class Campaign
     public SeaTile TileAt(int id)
     {
         var tile = Chart.Tiles[id];
+        if (Save.IncomingAttack == id && Save.MysteryAmbush is { } ambush)
+            return tile with { Encounter = ambush };
         if (Ships.TryGetValue(id, out var ship)) return tile with { Encounter = ship };
         if (HasActiveOverlord(tile.Region) && BossPosition(tile.Region) == id)
             return tile with { Encounter = Chart.Tiles[Chart.Bosses[tile.Region]].Encounter };
@@ -99,7 +101,11 @@ public sealed partial class Campaign
         {
             var ledger = EnsureLedger(island.Id);
 
-            if (random.Next(100) < chance)
+            var roll = random.Next(100);
+            var revoltsToday = Save.RevoltWarnings.TryGetValue(island.Id, out var safeRate)
+                ? GetTaxRate(island.Id) > safeRate
+                : roll < chance;
+            if (revoltsToday)
             {
                 Revolt(island, ledger);
                 revolts.Add(island.Encounter.Name);
@@ -116,6 +122,7 @@ public sealed partial class Campaign
             collected = true;
         }
 
+        Save.RevoltWarnings.Clear();
         Save.Gold += total;
         RefreshBasecamp();
 

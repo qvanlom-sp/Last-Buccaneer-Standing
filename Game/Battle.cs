@@ -15,7 +15,7 @@ public sealed class Shot(int id, float x, float y, float speed, float drift, flo
     public bool Burning { get; set; } = burning;
     public CannonKind Kind { get; } = kind;
     public float Scale { get; set; } = scale;
-    public float Radius => (Kind == CannonKind.Heavy ? 7 : Kind == CannonKind.Scatter ? 3 : 5) * Scale;
+    public float Radius => (Kind == CannonKind.Heavy ? 7 : Kind is CannonKind.Scatter or CannonKind.Rapid ? 3 : 5) * Scale;
     public bool FromPlayer => Speed > 0;
 
     internal bool Crosses(float start, float target) => FromPlayer ? start < target && X >= target : start > target && X <= target;
@@ -47,6 +47,7 @@ public sealed class Battle
     private int nextStage;
     private int nextEffectId;
     private float poisonRemaining;
+    private float poisonDamage;
 
     public Battle(Campaign campaign, Random? random = null)
     {
@@ -55,18 +56,31 @@ public sealed class Battle
         var playerShip = campaign.Ship with { Name = campaign.ShipName(campaign.Ship.Kind) };
         Player = new(playerShip, campaign.Hull, campaign.Speed, true,
             campaign.Loadout.Mounts, campaign.GetPirate);
-        var enemy = EnemyFleet.For(Encounter);
+        var region = campaign.BattleTarget.Region;
+        var blackbeard = Encounter.Kind == EncounterKind.Overlord && Campaign.RequiresGalleon(region);
+        var enemy = blackbeard ? EnemyFleet.Blackbeard : EnemyFleet.For(Encounter);
         var ship = Shipyard.GetShip(enemy.Ship);
-        var hullBoost = IsMerchant ? 1.40f : 1.60f + .10f * Encounter.Difficulty;
+        var hullBoost = IsMerchant ? 1.40f : IsFort ? Encounter.Difficulty switch
+        {
+            0 => 1.74f,
+            1 => 2.30f,
+            _ => 2.68f
+        } : 1.60f + .14f * Encounter.Difficulty;
         if ((Encounter.Kind is EncounterKind.Overlord or EncounterKind.Fort) &&
-            SeaChart.Regions[campaign.BattleTarget.Region].Skulls == 5) hullBoost *= 1.12f;
+            SeaChart.Regions[region].Skulls == 5) hullBoost *= 1.12f;
         var revolt = Encounter.RevoltLevel;
+        HazardLevel = Math.Min(3, Encounter.Difficulty + (SeaChart.Regions[region].Skulls == 5 ? 1 : 0) + (revolt > 0 ? 1 : 0));
         Enemy = new(ship, (int)MathF.Round(ship.Hull * enemy.HullScale * hullBoost * (1 + .15f * revolt)), ship.Speed, false,
             enemy.Mounts, revolt == 0 ? enemy.GetGunner : id => StrengthenGunner(enemy.GetGunner(id), revolt), isFort: IsFort);
-        stages = Encounter.Kind == EncounterKind.Overlord || !IsMerchant && Encounter.Difficulty == 2
+        stages = blackbeard ? [.76f, .50f, .25f] : Encounter.Kind == EncounterKind.Overlord || !IsMerchant && Encounter.Difficulty == 2
             ? [.68f, .34f] : !IsMerchant && Encounter.Difficulty == 1 ? [.50f] : [];
         this.random.Shuffle(hazards);
         Gates = CreateGates();
+        if (campaign.Save.MysteryAmbush is { Name: MysterySite.Wreckers })
+        {
+            Hazard = new(HazardKind.Lightning, Time);
+            Announce(Hazard.Name, true);
+        }
         if (IsFort)
         {
             for (var index = 0; index < Enemy.Guns.Count; index++)
@@ -84,6 +98,7 @@ public sealed class Battle
     public bool IsFort => Encounter.Kind == EncounterKind.Fort;
     public float Time { get; private set; }
     public float CombatTime { get; private set; }
+    public int HazardLevel { get; }
     public float Duration => IsMerchant ? 30 : Encounter.Kind == EncounterKind.Overlord
         ? 100 + 10 * Encounter.Difficulty
         : 85 + 8 * Encounter.Difficulty;
@@ -123,7 +138,7 @@ public sealed class Battle
         {
             var poisonTick = Math.Min(delta, poisonRemaining);
             poisonRemaining -= poisonTick;
-            Player.HitHull(2.25f * poisonTick, false);
+            Player.HitHull(poisonDamage * poisonTick, false);
         }
         if (Hazard is { } hazard)
         {
@@ -186,7 +201,8 @@ public sealed class Battle
             if (gun.Cooldown > 0) continue;
             Launch(vessel, gun);
             gun.LockedDrift = null;
-            gun.Cooldown += ReloadTime(gun) * (shoreBattery ? 1.65f : vessel.IsSupport ? 2.1f : 1);
+            gun.Cooldown += ReloadTime(gun) * (shoreBattery ? Encounter.Difficulty == 0 ? 1.68f : 1.29f :
+                vessel.IsSupport ? 2.1f : 1);
         }
     }
 
@@ -219,13 +235,22 @@ public sealed class Battle
     private void Launch(CombatVessel vessel, Gun gun)
     {
         var spec = Campaign.Cannons[(int)gun.Kind];
+        var y = vessel.Y + gun.Lane;
+        var direction = vessel.IsPlayer ? 1 : -1;
+        if (random.NextSingle() < gun.Gunner!.MisfireChance)
+        {
+            AddEffect(EffectKind.Misfire, gun.X + direction * 10, y, .75f, direction);
+            return;
+        }
         var speed = vessel.IsPlayer ? spec.Speed : -spec.Speed;
         var aim = gun.LockedDrift ?? Spread(gun, spec.Speed);
-        var y = vessel.Y + gun.Lane;
         var damage = spec.Damage;
-        if (vessel == Enemy) damage *= 1 + .06f * Encounter.RevoltLevel;
-        var direction = vessel.IsPlayer ? 1 : -1;
-        var flashScale = gun.Kind == CannonKind.Heavy ? 1.25f : gun.Kind == CannonKind.Scatter ? .85f : 1;
+        if (vessel == Enemy)
+        {
+            damage *= 1 + .06f * Encounter.RevoltLevel;
+            if (IsFort) damage *= Encounter.Difficulty == 0 ? .94f : 1 + .17f * Encounter.Difficulty;
+        }
+        var flashScale = gun.Kind == CannonKind.Heavy ? 1.25f : gun.Kind is CannonKind.Scatter or CannonKind.Rapid ? .8f : 1;
         AddEffect(EffectKind.Muzzle, gun.X + direction * 14, y, flashScale, direction);
         AddShot(gun.X, y, speed, aim, damage, gun.Kind == CannonKind.Fire, gun.Kind);
         if (gun.Kind != CannonKind.Scatter) return;
@@ -291,15 +316,21 @@ public sealed class Battle
         AddEffect(kind, Player.RailX, y, radius / 24);
         if (Math.Abs(Player.Y - y) > radius + Player.Radius * .3f) return;
         Player.HitHull(damage, false);
-        if (poison) poisonRemaining = 4;
+        if (poison)
+        {
+            poisonRemaining = 4 + .6f * HazardLevel;
+            poisonDamage = 2.25f * (1 + .32f * HazardLevel);
+        }
     }
 
     internal void SpawnSkeletons()
     {
         for (var index = 0; index < 2; index++)
         {
-            var vessel = new CombatVessel(Skiff, Skiff.Hull, Skiff.Speed, false,
-                [new(new(0, 0, 0), CannonKind.Roundshot, GunnerId: 0)], _ => SkeletonGunner, 650 + 55 * index);
+            var gunner = StrengthenGunner(SkeletonGunner, HazardLevel * 3);
+            var vessel = new CombatVessel(Skiff, Skiff.Hull + 14 * HazardLevel, Skiff.Speed + 8 * HazardLevel, false,
+                [new(new(0, 0, 0), HazardLevel >= 2 ? CannonKind.Rapid : CannonKind.Roundshot, GunnerId: 0)],
+                _ => gunner, 650 + 55 * index);
             vessel.Steer(index == 0 ? 85 : 335, 420);
             vessel.Guns[0].Cooldown = 1 + index * .45f;
             reinforcements.Add(vessel);
@@ -449,7 +480,7 @@ public sealed class Battle
     {
         var duration = kind switch
         {
-            EffectKind.Muzzle => .8f,
+            EffectKind.Muzzle or EffectKind.Misfire => .8f,
             EffectKind.Splash => .75f,
             EffectKind.Ship => 2.25f,
             _ => 1.1f

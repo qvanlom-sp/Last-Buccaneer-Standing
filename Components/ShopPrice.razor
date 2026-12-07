@@ -1,0 +1,10 @@
+@if (Price < ListPrice)
+{
+    <s class="shop-list-price" aria-hidden="true">@ListPrice.ToString("N0")</s>
+}
+<span>@Price.ToString("N0")</span>
+
+@code {
+    [Parameter, EditorRequired] public int Price { get; set; }
+    [Parameter, EditorRequired] public int ListPrice { get; set; }
+}

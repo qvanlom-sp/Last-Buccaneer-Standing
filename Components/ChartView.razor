@@ -4,6 +4,7 @@
 @{
     var current = Game.Here;
     var routes = Sailing ? null : Game.GetRoutes();
+    var nearbyMystery = Sailing ? null : Game.NearbyMystery;
 }
 
 <div class="dashboard">
@@ -12,6 +13,11 @@
             <h2 id="chart-heading">Atlantic chart</h2>
             <div class="chart-actions">
                 <div class="moves"><strong>@Game.MovesLeft / @Game.DailyMoves</strong><span>moves left</span></div>
+                <label class="auto-end-day" title="End the day automatically when you run out of moves">
+                    <input type="checkbox" checked="@Game.Save.AutoEndDay" disabled="@Sailing"
+                           @onchange="args => SetAutoEndDay.InvokeAsync(args.Value is true)" />
+                    Auto-end day
+                </label>
                 <button class="button @(Game.MovesLeft == 0 ? "primary" : null)" disabled="@Sailing" @onclick="NextDay">End day</button>
             </div>
         </div>
@@ -26,13 +32,14 @@
                         var explored = Game.IsCharted(id);
                         var cost = routes?.CostTo(id) ?? 0;
                         var reachable = cost > 0;
-                        var known = explored || tile.Encounter.Kind == EncounterKind.Fort;
-                        var location = known ? Game.TileAt(id).Encounter.Name : "Uncharted water";
+                        var mystery = Game.MysteryAt(id) is not null;
+                        var known = mystery || explored || tile.Encounter.Kind == EncounterKind.Fort;
+                        var location = mystery ? "Unknown encounter" : known ? Game.TileAt(id).Encounter.Name : "Uncharted water";
                         var region = SeaChart.Regions[tile.Region];
                         var place = $"{location}, {region.Name}" + (Game.PaysHalfTax(id) ? " · Half tax income" : "");
                         var label = $"Sail to {place} · {cost} {(cost == 1 ? "move" : "moves")} ({tile.Column + 1}, {tile.Row + 1})";
                         var keyboardStop = reachable && (SeaChart.Distance(id, current.Id) == 1 ||
-                            known && Game.TileAt(id).Encounter.Kind != EncounterKind.Water);
+                            mystery || known && Game.TileAt(id).Encounter.Kind != EncounterKind.Water);
                         <rect @key="id" id="@($"chart-tile-{id}")" x="@(tile.X - SeaChart.Cell / 2)" y="@(tile.Y - SeaChart.Cell / 2)"
                               width="@SeaChart.Cell" height="@SeaChart.Cell"
                               data-tile="@id" data-from="@(reachable ? routes!.PreviousTile(id) : null)"
@@ -109,6 +116,14 @@
                         }
                     </g>
                 }
+                @foreach (var mysteryId in Game.VisibleMysteryTiles)
+                {
+                    var mystery = Game.Chart.Tiles[mysteryId];
+                    <g @key="mysteryId" class="chart-site chart-mystery" transform="translate(@mystery.X @mystery.Y)" role="img" aria-label="Unknown encounter">
+                        <title>Unknown encounter</title>
+                        <circle r="7" /><text y="4" text-anchor="middle">?</text>
+                    </g>
+                }
                 <g class="player-marker sailing-marker" data-position="@current.Id"
                    style="transform:translate(@(current.X)px,@(current.Y - (current.Encounter.Kind == EncounterKind.Fort ? 8 : 0))px)" aria-hidden="true">
                     <g class="sailing-heading" transform="rotate(@Game.Save.ShipHeading)"><NauticalMark Kind="ship" /></g>
@@ -144,6 +159,13 @@
                     <button class="button port-arrival-dismiss" aria-label="Dismiss port arrival" @onclick="DismissPortArrival">×</button>
                 </aside>
             }
+            else if (nearbyMystery is { } site)
+            {
+                <aside class="panel port-arrival mystery-arrival" aria-label="Unknown encounter">
+                    <h2>@(site.Kind == MysteryKind.Mermaid ? site.Title : "Unknown encounter")</h2>
+                    <button type="button" class="button primary" aria-haspopup="dialog" @onclick="() => Investigate(site)">Investigate?</button>
+                </aside>
+            }
         </div>
         <div class="chart-key sailing-key">
             <span><svg class="your-ship-color" viewBox="-12 -10 24 20" aria-hidden="true"><NauticalMark Kind="ship" /></svg>Your ship</span>
@@ -166,7 +188,11 @@
             @if (Game.IsThreat(current))
             {
                 <p class="encounter-detail">@EncounterHint(current.Encounter)</p>
-                @if (Game.HasMannedCannon)
+                @if (Game.BattleRestriction(current) is { } restriction)
+                {
+                    <p class="gold">@restriction</p>
+                }
+                else if (Game.HasMannedCannon)
                 {
                     <button class="button primary" disabled="@Sailing" @onclick="Engage">@EngageLabel</button>
                 }
@@ -197,6 +223,7 @@
                 }
             </select>
             <p class="port-index-status">@SeaChart.Regions[selectedRegion].Name · @PortStatus(selectedRegion)</p>
+            <p class="port-index-status gold">@(Campaign.DiscountAt(selectedRegion).Percent)% off @Campaign.DiscountAt(selectedRegion).ItemName</p>
             <button class="button" @onclick="LocatePort">Locate on chart</button>
         </section>
         @if (Game.Save.Report is { } report && report.Title != IslandTaxes.RevoltTitle)
@@ -205,6 +232,37 @@
         }
     </aside>
 </div>
+
+@if (dialogSite is { } encounter)
+{
+    <dialog @ref="mysteryDialog" class="panel mystery-dialog" aria-labelledby="mystery-heading" aria-describedby="mystery-detail">
+        <img src="@encounter.Art" alt="" />
+        <div class="mystery-detail">
+            @if (mysteryOutcome is { } outcome)
+            {
+                <h2 id="mystery-heading" class="@(outcome.Favorable ? "gold" : "coral")">@outcome.Title</h2>
+                <p id="mystery-detail">@outcome.Detail</p>
+                <form method="dialog"><button class="button primary" @ref="continueMystery" autofocus>
+                    @(Game.Save.MysteryAmbush is not null ? "To battle" : Game.Save.MercyOffer is not null ? "Meet the gunner" : "Continue sailing")
+                </button></form>
+            }
+            else
+            {
+                <h2 id="mystery-heading">@encounter.Title</h2>
+                <p id="mystery-detail">@encounter.Hint</p>
+                @if (encounter.Kind == MysteryKind.SmugglerBuoy && Game.Save.Gold < MysterySite.SmugglerStake)
+                {
+                    <p class="coral">You need @(MysterySite.SmugglerStake - Game.Save.Gold) more Doubloons to stake.</p>
+                }
+                <div class="mystery-actions">
+                    <button class="button primary" disabled="@(!Game.CanResolveMystery(encounter))"
+                            @onclick="() => ResolveMystery(encounter)">@encounter.Action</button>
+                    <form method="dialog"><button class="button" autofocus>Sail on</button></form>
+                </div>
+            }
+        </div>
+    </dialog>
+}
 
 @code {
     [Parameter, EditorRequired] public Campaign Game { get; set; } = default!;
@@ -216,11 +274,21 @@
     [Parameter] public bool ShowPortArrival { get; set; }
     [Parameter] public EventCallback OpenPortShop { get; set; }
     [Parameter] public EventCallback DismissPortArrival { get; set; }
+    [Parameter] public EventCallback MysteryResolved { get; set; }
+    [Parameter] public EventCallback MysteryFinished { get; set; }
+    [Parameter] public EventCallback<bool> SetAutoEndDay { get; set; }
 
     private int selectedRegion;
     private ElementReference chartHost;
     private IJSObjectReference? module;
     private IJSObjectReference? camera;
+    private ElementReference mysteryDialog;
+    private ElementReference continueMystery;
+    private DotNetObjectReference<ChartView>? dialogReceiver;
+    private MysterySite? dialogSite;
+    private MysteryOutcome? mysteryOutcome;
+    private bool openMysteryDialog;
+    private bool focusMysteryResult;
 
     protected override void OnInitialized() => selectedRegion = Game.Here.Region;
 
@@ -260,13 +328,51 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender) return;
-        module = await JS.InvokeAsync<IJSObjectReference>("import", "./chart.js");
-        camera = await module.InvokeAsync<IJSObjectReference>("connect", chartHost);
+        if (firstRender)
+        {
+            module = await JS.InvokeAsync<IJSObjectReference>("import", "./chart.js");
+            camera = await module.InvokeAsync<IJSObjectReference>("connect", chartHost);
+        }
+        if (openMysteryDialog && module is not null)
+        {
+            openMysteryDialog = false;
+            dialogReceiver ??= DotNetObjectReference.Create(this);
+            await module.InvokeVoidAsync("showEncounter", mysteryDialog, dialogReceiver);
+        }
+        if (focusMysteryResult)
+        {
+            focusMysteryResult = false;
+            await continueMystery.FocusAsync();
+        }
+    }
+
+    private async Task Investigate(MysterySite site)
+    {
+        if (Sailing || Game.NearbyMystery != site) return;
+        dialogSite = site;
+        openMysteryDialog = true;
+        if (site.Kind == MysteryKind.Mermaid) await ResolveMystery(site);
+    }
+
+    private async Task ResolveMystery(MysterySite site)
+    {
+        if (Sailing || Game.ResolveMystery(site) is not { } outcome) return;
+        mysteryOutcome = outcome;
+        focusMysteryResult = true;
+        await MysteryResolved.InvokeAsync();
+    }
+
+    [JSInvokable]
+    public async Task CloseMystery()
+    {
+        dialogSite = null;
+        mysteryOutcome = null;
+        await MysteryFinished.InvokeAsync();
     }
 
     public async ValueTask DisposeAsync()
     {
+        dialogReceiver?.Dispose();
         if (camera is not null)
         {
             await camera.InvokeVoidAsync("dispose");

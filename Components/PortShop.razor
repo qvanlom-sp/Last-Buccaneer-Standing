@@ -14,26 +14,28 @@
         <button class="nav-tab @(department == Department.Ships ? "selected" : null)"
                 aria-pressed="@(department == Department.Ships)" @onclick="() => ShowDepartment(Department.Ships)">Ships &amp; upgrades</button>
     </nav>
+    <p class="port-special">Port discount <strong>@(Game.LocalDiscount.Percent)% off @Game.LocalDiscount.ItemName</strong></p>
     <div class="port-shop-content">
     @if (department == Department.Equipment)
     {
         @foreach (var kind in Enum.GetValues<CannonKind>())
         {
             var spec = Campaign.Cannons[(int)kind];
+            var cost = Game.CannonCost(kind);
             <div class="shop-row port-equipment">
                 <EquipmentIcon Cannon="kind" />
                 <div><strong>@spec.Name</strong><small>@spec.Description · @Game.Available(kind) in reserve</small></div>
-                <button class="button" disabled="@(Game.Save.Gold < spec.Cost)" @onclick="() => Change(Game.Buy(kind))"
-                        aria-label="Buy @spec.Name for @spec.Cost Doubloons">@spec.Cost</button>
+                <button class="button" disabled="@(Game.Save.Gold < cost)" @onclick="() => Change(Game.Buy(kind))"
+                        aria-label="Buy @spec.Name for @cost Doubloons"><ShopPrice Price="cost" ListPrice="Game.CannonListPrice(kind)" /></button>
             </div>
         }
         <div class="shop-row port-equipment">
             <EquipmentIcon Barricade="true" />
             <div><strong>Barricade</strong><small>Blocks incoming shots · @Game.AvailableBarricades in reserve</small></div>
-            <button class="button" disabled="@(Game.Save.Gold < Shipyard.BarricadeCost)" @onclick="() => Change(Game.BuyBarricade())"
-                    aria-label="Buy barricade for @Shipyard.BarricadeCost Doubloons">@Shipyard.BarricadeCost</button>
+            <button class="button" disabled="@(Game.Save.Gold < Game.BarricadeCost)" @onclick="() => Change(Game.BuyBarricade())"
+                    aria-label="Buy barricade for @Game.BarricadeCost Doubloons"><ShopPrice Price="Game.BarricadeCost" ListPrice="Game.BarricadeListPrice" /></button>
         </div>
-        <p class="mount-note">Purchases go into reserve. Fit them in the outfitter.</p>
+        <p class="mount-note">Fit purchases in the outfitter. Prices rise as your arsenal grows.</p>
     }
     else if (department == Department.Ships && pendingShip is { } choice)
     {
@@ -82,7 +84,10 @@
                         <div><strong>@spec.Name <span class="level">@level/@Campaign.MaxUpgrade</span></strong><small>@spec.Description</small></div>
                         <button class="button" disabled="@(Game.Save.Gold < cost || level >= Campaign.MaxUpgrade)"
                                 @onclick="() => Change(Game.Upgrade(kind))"
-                                aria-label="Upgrade @spec.Name for @cost Doubloons">@(level >= Campaign.MaxUpgrade ? "Max" : cost.ToString())</button>
+                                aria-label="@(level >= Campaign.MaxUpgrade ? $"{spec.Name} at maximum level" : $"Upgrade {spec.Name} for {cost} Doubloons")">
+                            @if (level >= Campaign.MaxUpgrade) { <span>Max</span> }
+                            else { <ShopPrice Price="cost" ListPrice="Campaign.UpgradeListPrice(kind, level)" /> }
+                        </button>
                     </div>
                 }
             </section>
@@ -103,17 +108,18 @@
         <div class="market-recruits">
             @foreach (var recruit in recruits)
             {
+                var cost = Game.HireCost(recruit);
                 <PirateCardView @key="recruit.Id" Card="recruit">
                     @if (!Game.CrewFull)
                     {
-                        <button class="button" disabled="@(Game.Save.Gold < recruit.Cost)"
+                        <button class="button" disabled="@(Game.Save.Gold < cost)"
                                 @onclick="() => Change(Game.Hire(recruit.Id))"
-                                aria-label="Hire @recruit.Name for @recruit.Cost Doubloons">Hire · @recruit.Cost</button>
+                                aria-label="Hire @recruit.Name for @cost Doubloons">Hire · @cost</button>
                     }
-                    @if (Game.Loadout.Crew.Count > 0 && Game.Loadout.Crew.Count <= Game.Ship.CrewCapacity && Game.Save.Gold >= recruit.Cost)
+                    @if (Game.Loadout.Crew.Count > 0 && Game.Loadout.Crew.Count <= Game.Ship.CrewCapacity && Game.Save.Gold >= cost)
                     {
                         <details class="crew-management">
-                            <summary>Replace a crewmate · @recruit.Cost Doubloons</summary>
+                            <summary>Replace a crewmate · @cost Doubloons</summary>
                             <CrewDismissal Game="Game" OnDismiss="departure => Replace(recruit.Id, departure)" Suffix=" and hire" />
                         </details>
                     }

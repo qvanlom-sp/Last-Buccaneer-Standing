@@ -58,6 +58,7 @@ public sealed partial class Campaign
 
         for (var region = 1; region < SeaChart.Regions.Length; region++)
         {
+            if (RequiresGalleon(region) && Ship.Kind != ShipKind.Galleon) continue;
             var capital = Chart.Capitals[region];
             if (!HasActiveOverlord(region) || !(IsOwnedIsland(capital) || IsInRevolt(capital))) continue;
             var position = BossPosition(region);
@@ -111,7 +112,7 @@ public sealed partial class Campaign
         }
 
         ReactToPlayer();
-        SpawnShip(EncounterKind.Merchant, 82, SeaChart.Regions.Length * 3, TraderNames, random);
+        SpawnShip(EncounterKind.Merchant, 55, SeaChart.Regions.Length * 3, TraderNames, random);
         SpawnShip(EncounterKind.Pirate, 35, SeaChart.Regions.Length + 8, RaiderNames, random);
     }
 
@@ -131,14 +132,15 @@ public sealed partial class Campaign
         if (berths.Length == 0) return;
         var berth = Chart.Tiles[berths[random.Next(berths.Length)]];
         var name = names[random.Next(names.Length)];
-        var reward = kind == EncounterKind.Merchant ? 0 : 70 + SeaChart.Difficulty(berth.Region) * 30;
+        var reward = kind == EncounterKind.Merchant ? 0 : 52 + SeaChart.Difficulty(berth.Region) * 24;
         Ships.Add(berth.Id, new(kind, name, reward, SeaChart.Difficulty(berth.Region)));
     }
 
     private bool IsFreeSea(int id)
     {
         var tile = Chart.Tiles[id];
-        return id != Save.Position && !Ships.ContainsKey(id) && tile.Encounter.Kind != EncounterKind.Fort &&
+        return id != Save.Position && id != Chart.MermaidTile && !Chart.MysterySites.ContainsKey(id) &&
+            !Ships.ContainsKey(id) && tile.Encounter.Kind != EncounterKind.Fort &&
             (!HasActiveOverlord(tile.Region) || BossPosition(tile.Region) != id);
     }
 

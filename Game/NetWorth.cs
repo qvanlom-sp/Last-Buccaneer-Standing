@@ -1,6 +1,6 @@
 namespace Blackwake.Game;
 
-public enum WorthEvent { Daily, Assets, Raid, Victory, Defeat, Revolt }
+public enum WorthEvent { Daily, Assets, Raid, Victory, Defeat, Revolt, Discovery }
 
 public sealed record WorthPoint(int Day, long Value, WorthEvent Kind, string? Detail);
 
@@ -20,12 +20,12 @@ public sealed partial class Campaign
             foreach (var id in Loadout.Crew)
             {
                 var card = GetPirate(id);
-                value += card.Cost > 0 ? card.Cost : card.Overall * 2;
+                value += card.Cost > 0 ? HireCost(card) : card.Overall * 2;
             }
             foreach (var kind in Enum.GetValues<UpgradeKind>())
             {
                 var level = Level(kind);
-                value += Improvements[(int)kind].Cost * level + 20 * level * (level - 1);
+                for (var purchased = 0; purchased < level; purchased++) value += UpgradeListPrice(kind, purchased);
             }
             return value;
         }

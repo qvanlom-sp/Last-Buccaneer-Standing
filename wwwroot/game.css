@@ -169,7 +169,7 @@ p { color: var(--muted); }
 .caribbean-chart[data-region-view] :is(.charted-water, .atlas-geography, .chart-site, .sailing-marker,
     .tile-cell, .movement-outline, .chart-route, .chart-route-cost, .minimap-ship) { display: none; }
 .atlas-geography { fill: #f2e7c7; font: 19px Georgia, serif; letter-spacing: 4px; opacity: .64; }
-.atlas-compass { position: absolute; bottom: .65rem; left: .7rem; width: 3.4rem; pointer-events: none; color: #dfcd9c; }
+.atlas-compass { position: absolute; bottom: .65rem; right: .7rem; width: 3.4rem; pointer-events: none; color: #dfcd9c; }
 .atlas-compass circle, .atlas-compass path { fill: #0b2331e0; stroke: currentColor; stroke-width: 1; }
 .atlas-compass .atlas-compass-needle, .atlas-compass text { fill: currentColor; }
 .atlas-compass text { font: 10px Georgia, serif; }
@@ -195,7 +195,7 @@ p { color: var(--muted); }
 }
 .chart-site { pointer-events: none; }
 .sailing-marker { transition: transform 100ms linear; }
-.map-overview { position: absolute; left: .6rem; top: .6rem; width: clamp(66px, 12%, 96px); padding: .18rem .25rem; color: #f4e8d3; background: #0c222c; border: 1px solid #6f9193; border-radius: .4rem; font-size: .68rem; cursor: pointer; }
+.map-overview { position: absolute; left: .6rem; bottom: .6rem; width: clamp(66px, 12%, 96px); padding: .18rem .25rem; color: #f4e8d3; background: #0c222c; border: 1px solid #6f9193; border-radius: .4rem; font-size: .68rem; cursor: pointer; }
 .map-overview svg { display: block; width: 100%; }
 .caribbean-chart[data-world-view] .map-overview { width: auto; }
 .caribbean-chart[data-world-view] .map-overview svg { display: none; }

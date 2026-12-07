@@ -177,7 +177,25 @@ h1, h2, h3, .port-shop h3, .station-summary h3 {
 .port-arrival h2 { margin-inline: .2rem; font-size: 1.12rem; color: #ffe6b5; }
 .port-arrival .button { padding: .27rem .52rem; min-height: 2.1rem; white-space: nowrap; font-size: .86rem; }
 .port-arrival-dismiss { min-width: 2rem; }
+.chart-mystery { color: #ffe0a4; }
+.chart-mystery circle { fill: #2e2720; stroke: currentColor; stroke-width: 1.2; }
+.chart-mystery text { fill: currentColor; font: bold 12px var(--display-font); }
+.mystery-dialog {
+    width: min(36rem, calc(100% - 2rem)); max-height: 90dvh; padding: 0;
+    border-color: #9e7648; color: var(--ink); overflow: auto;
+}
+.mystery-dialog::backdrop { background: #030a11c9; }
+.mystery-dialog img { width: 100%; max-height: min(46dvh, 23rem); display: block; object-fit: cover; object-position: center; }
+.mystery-detail { padding: .85rem 1rem 1rem; }
+.mystery-detail p { margin: .35rem 0 .8rem; }
+.mystery-actions { display: flex; flex-wrap: wrap; gap: .55rem; }
+.auto-end-day { display: inline-flex; align-items: center; gap: .25rem; font-size: .8rem; cursor: pointer; }
+.auto-end-day input { accent-color: var(--gold); }
 .port-shop .panel-heading { background: linear-gradient(90deg, #38261de6, #211b16f5), var(--wood) center / 600px; }
+.port-special { padding: .4rem .8rem; border-bottom: 1px solid var(--line); font-size: .86rem; }
+.port-special strong { margin-inline-start: .45rem; color: var(--gold); }
+.shop-list-price { margin-inline-end: .35rem; font-size: .78em; color: var(--muted); }
+.misfire-label { fill: #fbd99a; font: 700 13px system-ui, sans-serif; paint-order: stroke; stroke: #151a19; stroke-width: 2.5; }
 .chart-scroll, .deck-plan { background: linear-gradient(#081c2470, #0a1c249f), var(--chart-cloth) center / 320px; }
 .map-overview, .chart-camera-controls button, .chart-route-cost { border-color: #ab8c61; background: #202723; }
 .atlas-region-labels text, .atlas-geography, .atlas-port-name { font-family: var(--display-font); }
@@ -368,6 +386,6 @@ h1, h2, h3, .port-shop h3, .station-summary h3 {
     .battle-clock { min-width: 2.2rem; }
     .battle-clock strong { font-size: .95rem; }
     .battle-controls { gap: .3rem; }
-    .port-arrival { flex-wrap: wrap; justify-content: center; max-width: calc(100% - 6rem); row-gap: .2rem; }
+    .port-arrival { flex-wrap: wrap; justify-content: center; max-width: calc(100% - 4rem); bottom: 6.1rem; row-gap: .2rem; }
     .port-arrival h2 { flex-basis: 100%; text-align: center; }
 }

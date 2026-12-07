@@ -1,3 +1,8 @@
+export function showEncounter(dialog, receiver) {
+    dialog.addEventListener("close", () => receiver.invokeMethodAsync("CloseMystery"), { once: true });
+    dialog.showModal();
+}
+
 export function connect(host) {
     const svg = host.querySelector(".chart");
     const marker = host.querySelector(".sailing-marker");

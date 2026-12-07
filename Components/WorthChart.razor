@@ -114,7 +114,7 @@
     private static string Tone(WorthEvent kind) => kind switch
     {
         WorthEvent.Defeat or WorthEvent.Revolt => "coral",
-        WorthEvent.Raid => "gold",
+        WorthEvent.Raid or WorthEvent.Discovery => "gold",
         WorthEvent.Victory => "teal",
         _ => ""
     };

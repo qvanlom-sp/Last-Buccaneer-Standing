@@ -33,6 +33,10 @@ Winning locks the leaderboard at the day, completion, and net worth achieved on 
 
 The Atlantic campaign starts a new browser save. Its chart uses [Natural Earth coastline data](https://www.naturalearthdata.com/downloads/50m-physical-vectors/50m-land/). Real pirates and privateers from different eras appear together in a fictional campaign.
 
+New captains start with 99 Doubloons. Nassau discounts the rapid-fire cannon, which reloads roughly twice as fast as roundshot and fires lighter rounds. Each port advertises its own discount in the Port Index and shop. Additional equipment costs more as your arsenal grows, and hull and rigging each have six upgrade levels. Gunners with a lower Overall rating misfire more often. A misfire spends the reload cycle without launching a projectile.
+
+Shore batteries field stronger guns in higher-tier waters. Battle events scale with enemy difficulty through shorter warnings, wider or more frequent strikes, higher damage, and stronger skiffs. Blackbeard requires a galleon.
+
 ## Island taxes
 
 Captured ports pay at the end of each day. Use **Taxes** to set each port's rate from 0% to 30%. New ports default to 9%. Daily revolt risk starts at 1% and rises with higher rates or nearby pirate crews. Ports pay half while their overlord remains active. The chart's **+n** badges show what each controlled port last paid.

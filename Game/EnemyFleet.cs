@@ -42,16 +42,25 @@ internal static class EnemyFleet
     private static readonly EnemyBlueprint[] Forts =
     [
         Build(Brigantine, .84f,
-            Gun(0, 1, 0, Heavy, "Cole", 37, 45), Gun(0, 2, 1, Roundshot, "Ash", 44, 53),
+            Gun(0, 1, 0, Heavy, "Cole", 48, 53), Gun(0, 2, 1, Roundshot, "Ash", 51, 58),
             Wall(1, 1, 0), Wall(1, 2, 1), Wall(1, 3, 0)),
         Build(Frigate, .94f,
-            Gun(0, 1, 1, Heavy, "Fenn", 54, 62), Gun(1, 3, 0, Fire, "Tait", 57, 65),
+            Gun(0, 1, 1, Heavy, "Fenn", 62, 68), Gun(1, 3, 0, Fire, "Tait", 64, 70),
+            Gun(1, 2, 0, Rapid, "Flint", 67, 66), Gun(0, 4, 1, Roundshot, "Reeve", 66, 64),
             Wall(2, 1, 1), Wall(2, 3, 0), Wall(1, 1, 1), Wall(2, 2, 0)),
         Build(Galleon, .96f,
             Gun(0, 1, 2, Heavy, "Slate", 69, 77), Gun(1, 3, 1, Heavy, "Hall", 72, 80),
-            Gun(0, 4, 0, Roundshot, "Stone", 77, 76),
+            Gun(0, 4, 0, Roundshot, "Stone", 77, 76), Gun(1, 5, 1, Rapid, "Slatefoot", 78, 77),
+            Gun(1, 0, 2, Fire, "Cinder", 81, 78),
             Wall(2, 1, 2), Wall(2, 3, 1), Wall(2, 4, 0), Wall(1, 1, 2), Wall(1, 4, 0), Wall(2, 2, 1))
     ];
+
+    internal static readonly EnemyBlueprint Blackbeard = Build(Galleon, 1.16f,
+        Gun(1, 0, 2, Fire, "Thorn", 86, 89), Gun(0, 1, 0, Heavy, "Gore", 85, 93),
+        Gun(1, 1, 2, Rapid, "Morgan", 88, 91), Gun(2, 2, 1, Scatter, "Wren", 90, 87),
+        Gun(1, 3, 2, Fire, "Sable", 94, 88), Gun(2, 5, 1, Heavy, "Draik", 89, 96),
+        Gun(1, 5, 0, Roundshot, "Hook", 91, 90),
+        Wall(2, 0, 2), Wall(2, 1, 0), Wall(1, 2, 1), Wall(2, 3, 2), Wall(2, 4, 0));
 
     private static readonly EnemyBlueprint[] Overlords =
     [
@@ -101,5 +110,5 @@ internal static class EnemyFleet
     private static Station Wall(int column, int row, int deck) =>
         new(new(new(column, row, deck), null, Barricade: true));
     private static Station Chest(int column, int row, int deck, int gold, int durability = 20) =>
-        new(new(new(column, row, deck), null, Treasure: new(gold, durability)));
+        new(new(new(column, row, deck), null, Treasure: new((gold * 40 + 50) / 100, durability)));
 }

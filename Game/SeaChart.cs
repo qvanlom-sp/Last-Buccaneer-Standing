@@ -63,11 +63,14 @@ public sealed class SeaChart
             Place(id, new(EncounterKind.Overlord, district.Overlord, 145 + district.Tier * 75, district.Tier));
         }
 
+        var campeche = Array.FindIndex(Regions, region => region.Port == "Campeche");
+        MermaidTile = NearestWater(campeche, AtlasGeography.Project(-93.25, 23.45));
+
         var random = new Random(seed);
         for (var region = 0; region < Regions.Length; region++)
         {
             var harbor = Capitals[region];
-            var available = CoastalWaters(harbor, 15).Where(leg => leg.Steps >= 5 &&
+            var available = CoastalWaters(harbor, 15).Where(leg => leg.Steps >= 5 && leg.Id != MermaidTile &&
                 Tiles[leg.Id].Encounter.Kind == EncounterKind.Water && Distance(leg.Id, Home) >= 6)
                 .Select(leg => leg.Id).ToArray();
             random.Shuffle(available);
@@ -75,10 +78,11 @@ public sealed class SeaChart
             {
                 var kind = index < 2 ? EncounterKind.Merchant : EncounterKind.Pirate;
                 var name = kind == EncounterKind.Merchant ? $"{Regions[region].Port} trader {index + 1}" : $"{Regions[region].Name} corsair";
-                Place(available[index], new(kind, name, kind == EncounterKind.Pirate ? 65 + Difficulty(region) * 30 : 0, Difficulty(region)));
+                Place(available[index], new(kind, name, kind == EncounterKind.Pirate ? 52 + Difficulty(region) * 24 : 0, Difficulty(region)));
             }
         }
 
+        MysterySites = ScatterMysteries(seed);
         Ports = Capitals.Select(id => Tiles[id]).ToArray();
         OffshoreHome = Neighbors(Home).First(id => Tiles[id].Encounter.Kind == EncounterKind.Water);
     }
@@ -89,6 +93,8 @@ public sealed class SeaChart
     public SeaTile[] Ports { get; }
     public int[] Bosses { get; }
     public int[] Capitals { get; }
+    public int MermaidTile { get; }
+    public IReadOnlyDictionary<int, MysterySite> MysterySites { get; }
     public int Home => Capitals[0];
     public int OffshoreHome { get; }
     public static int Difficulty(int region) => Regions[region].Tier;
@@ -99,6 +105,45 @@ public sealed class SeaChart
         Math.Abs(first % Columns - second % Columns) + Math.Abs(first / Columns - second / Columns);
 
     private void Place(int id, Encounter encounter) => Tiles[id] = Tiles[id] with { Encounter = encounter };
+
+    private Dictionary<int, MysterySite> ScatterMysteries(int seed)
+    {
+        var random = new Random(unchecked(seed ^ 0x59B45617));
+        var types = Enum.GetValues<MysteryKind>().Where(kind => kind != MysteryKind.Mermaid).ToArray();
+        var candidates = WaterTiles.Where(id => Tiles[id].Encounter.Kind == EncounterKind.Water &&
+            Distance(id, MermaidTile) >= 8 && Distance(id, Home) >= 9 &&
+            Distance(id, Capitals[Tiles[id].Region]) >= 5 &&
+            (Bosses[Tiles[id].Region] < 0 || Distance(id, Bosses[Tiles[id].Region]) >= 5)).ToArray();
+        var chosen = new List<int>(types.Length * 2);
+        var regions = new HashSet<int>();
+        var spacing = new int[candidates.Length];
+        Array.Fill(spacing, int.MaxValue);
+        for (var index = 0; index < types.Length * 2; index++)
+        {
+            // Pick among the most widely separated sites, keeping at most one per region.
+            var best = 0;
+            for (var i = 0; i < candidates.Length; i++)
+                if (!regions.Contains(Tiles[candidates[i]].Region)) best = Math.Max(best, spacing[i]);
+            var shortlist = Enumerable.Range(0, candidates.Length)
+                .Where(i => spacing[i] >= best - 10 && !regions.Contains(Tiles[candidates[i]].Region)).ToArray();
+            var id = candidates[shortlist[random.Next(shortlist.Length)]];
+            chosen.Add(id);
+            regions.Add(Tiles[id].Region);
+            for (var i = 0; i < candidates.Length; i++)
+                spacing[i] = Math.Min(spacing[i], Distance(candidates[i], id));
+        }
+
+        // Put one copy of each encounter in each geographic half of the spread.
+        chosen.Sort();
+        var sites = new Dictionary<int, MysterySite>(chosen.Count);
+        for (var copy = 0; copy < 2; copy++)
+        {
+            random.Shuffle(types);
+            for (var i = 0; i < types.Length; i++)
+                sites.Add(chosen[copy * types.Length + i], new(types[i], copy));
+        }
+        return sites;
+    }
 
     private int NearestWater(int region, ChartPoint point) =>
         WaterTiles.Where(id => Geography[id].Region == region && Tiles[id].Encounter.Kind == EncounterKind.Water)

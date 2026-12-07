@@ -36,6 +36,8 @@ public sealed class Loadout
 
 public sealed record PirateCard(int Id, string Name, string Bio, int Swiftness, int Accuracy, int Cost)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsCastaway { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? PortraitDesign { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
@@ -44,21 +46,30 @@ public sealed record PirateCard(int Id, string Name, string Bio, int Swiftness, 
     public float ReloadScale => 1.84f - 1.2f * Swiftness / 100;
     [System.Text.Json.Serialization.JsonIgnore]
     public float AimSpread => .18f * (1 - Accuracy / 100f);
+    [System.Text.Json.Serialization.JsonIgnore]
+    public float MisfireChance
+    {
+        get
+        {
+            var inexperience = 1 - Overall / 100f;
+            return .01f + .34f * inexperience * inexperience;
+        }
+    }
 }
 
 public sealed record BasecampMarket(ShipKind Ship, PirateCard[] Recruits);
 
 public static class Shipyard
 {
-    public const int BarricadeCost = 34;
+    public const int BarricadeCost = 48;
     public const int BarricadeHealth = 42;
 
     private static readonly ShipSpec[] Ships =
     [
         new(ShipKind.Sloop, "The Cutlass", "Sloop", 2, 3, 1, 130, 190, 16, 0, 4),
-        new(ShipKind.Brigantine, "The Brazen Wake", "Brigantine", 2, 4, 2, 180, 165, 14, 175, 7),
-        new(ShipKind.Frigate, "The Gilded Tempest", "Frigate", 3, 5, 2, 240, 145, 12, 315, 10),
-        new(ShipKind.Galleon, "The Widow's Due", "Galleon", 3, 6, 3, 330, 122, 10, 465, 14)
+        new(ShipKind.Brigantine, "The Brazen Wake", "Brigantine", 2, 4, 2, 180, 165, 14, 260, 7),
+        new(ShipKind.Frigate, "The Gilded Tempest", "Frigate", 3, 5, 2, 240, 145, 12, 520, 10),
+        new(ShipKind.Galleon, "The Widow's Due", "Galleon", 3, 6, 3, 330, 122, 10, 920, 14)
     ];
 
     private static readonly PirateCard[] Starters =

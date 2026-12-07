@@ -69,6 +69,13 @@
                     <use class="effect-sprite muzzle-smoke" href="#effect-smoke" />
                     <use class="effect-sprite muzzle-flash" href="#effect-muzzle" />
                     break;
+                case EffectKind.Misfire:
+                    <use class="effect-sprite muzzle-smoke" href="#effect-smoke" />
+                    @if (effect.Direction > 0)
+                    {
+                        <g><text class="misfire-label" y="-10">Misfire</text></g>
+                    }
+                    break;
                 case EffectKind.Splash:
                 case EffectKind.Skeletons:
                     <use class="effect-sprite splash-sprite" href="#effect-splash" />

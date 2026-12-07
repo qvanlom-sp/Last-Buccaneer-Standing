@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Blackwake.Game;
 
-public enum CannonKind { Roundshot, Heavy, Scatter, Fire }
+public enum CannonKind { Roundshot, Heavy, Scatter, Fire, Rapid }
 public enum UpgradeKind { Hull, Rigging }
 
 public sealed record CannonSpec(string Name, string Description, int Cost, float Damage, float Reload, float Speed);
@@ -16,7 +16,7 @@ public sealed class CampaignSave
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? Moves { get; set; }
     public int SailedToday { get; set; }
-    public int Gold { get; set; } = 145;
+    public int Gold { get; set; } = 99;
     public int Position { get; set; } = -1;
     public int ShipHeading { get; set; }
     public int BaseCamp { get; set; } = -1;
@@ -27,8 +27,8 @@ public sealed class CampaignSave
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CannonKind?[]? Layout { get; set; }
     public Loadout? Loadout { get; set; }
-    public int[] Stock { get; set; } = [2, 0, 0, 0];
-    public int[] Upgrades { get; set; } = [0, 0, 0, 0];
+    public int[] Stock { get; set; } = [2, 0, 0, 0, 0];
+    public int[] Upgrades { get; set; } = [0, 0];
     public HashSet<int> Revealed { get; set; } = [];
     public HashSet<int> Cleared { get; set; } = [];
     public HashSet<int> SecuredRegions { get; set; } = [];
@@ -37,6 +37,13 @@ public sealed class CampaignSave
     public LeaderboardScore? VictoryScore { get; set; }
     public List<WorthPoint> WorthHistory { get; set; } = [];
     public bool VictorySeen { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool MermaidInvestigated { get; set; }
+    public HashSet<int> InvestigatedMysteries { get; set; } = [];
+    public Dictionary<int, int> RevoltWarnings { get; set; } = [];
+    public Encounter? MysteryAmbush { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AutoEndDay { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? TaxRate { get; set; }
     public int UniversalTaxRate { get; set; } = IslandTaxes.DefaultRate;
@@ -55,19 +62,20 @@ public sealed record BattleReport(string Title, string Detail);
 
 public sealed partial class Campaign
 {
-    public const int MaxUpgrade = 3;
+    public const int MaxUpgrade = 6;
     public const int MaxShipNameLength = 32;
     public static readonly CannonSpec[] Cannons =
     [
-        new("Roundshot", "Balanced damage and reload", 30, 11, 1.12f, 310),
-        new("Heavy bomb", "Slow, hard-hitting shot", 72, 25, 1.9f, 228),
-        new("Grapeshot", "Three pellets in a spread", 59, 5, 1.25f, 330),
-        new("Fire cannon", "Ignites the hull on impact", 86, 13, 1.42f, 285)
+        new("Roundshot", "Balanced damage and reload", 43, 11, 1.12f, 310),
+        new("Heavy bomb", "Slow, hard-hitting shot", 108, 25, 1.9f, 228),
+        new("Grapeshot", "Three pellets in a spread", 82, 5, 1.25f, 330),
+        new("Fire cannon", "Ignites the hull on impact", 125, 13, 1.42f, 285),
+        new("Rapid-fire cannon", "Fast reload and light shot", 92, 4.7f, .55f, 365)
     ];
     public static readonly UpgradeSpec[] Improvements =
     [
-        new("Reinforced hull", "+18% base hull per level", 60),
-        new("Improved rigging", "+12% base steering and sailing speed per level", 45)
+        new("Reinforced hull", "+18% hull at levels 1–3, then +10% per level", 78),
+        new("Improved rigging", "+12% speed at levels 1–3, then +5% per level", 66)
     ];
 
     public Campaign(CampaignSave? save = null)
@@ -80,8 +88,15 @@ public sealed partial class Campaign
             Save.Cleared.Add(Chart.Home);
         }
         Save.Loadout ??= MigrateLoadout();
+        if (Save.Stock.Length < Cannons.Length)
+        {
+            var stock = Save.Stock;
+            Array.Resize(ref stock, Cannons.Length);
+            Save.Stock = stock;
+        }
         InitializeFleet();
         RemoveRetiredPorts();
+        if (Save.IncomingAttack.HasValue && BattleRestriction(BattleTarget) is not null) Save.IncomingAttack = null;
         MigrateTaxRates();
         for (var region = 0; region < SeaChart.Regions.Length; region++)
             RecordSecuredRegion(region);
@@ -122,6 +137,11 @@ public sealed partial class Campaign
         tile.Encounter.Kind is EncounterKind.Merchant or EncounterKind.Pirate or EncounterKind.Overlord ||
         tile.Encounter.Kind == EncounterKind.Fort && !IsOwnedIsland(tile.Id);
     public SeaTile BattleTarget => Save.IncomingAttack is { } id ? TileAt(id) : Here;
+    public string? BattleRestriction(SeaTile target) =>
+        target.Encounter.Kind == EncounterKind.Overlord && RequiresGalleon(target.Region) && Ship.Kind != ShipKind.Galleon
+            ? "You need a galleon to challenge Blackbeard." : null;
+
+    internal static bool RequiresGalleon(int region) => SeaChart.Regions[region].PortraitSlug == "blackbeard";
     public bool HasActiveOverlord(int region) => region != 0 && !Save.Cleared.Contains(Chart.Bosses[region]);
     public ZoneControl ControlOf(int region) => (IsOwnedIsland(Chart.Capitals[region]), HasActiveOverlord(region)) switch
     {
@@ -131,13 +151,18 @@ public sealed partial class Campaign
         _ => ZoneControl.Unclaimed
     };
     public bool IsCharted(int id) => Save.Revealed.Contains(id) || ControlOf(Chart.Tiles[id].Region) == ZoneControl.Claimed;
-    public int Hull => (int)Math.Round(Ship.Hull * (1 + .18 * Level(UpgradeKind.Hull)));
-    private double SpeedScale => 1 + .12 * Level(UpgradeKind.Rigging);
+    public int Hull => (int)Math.Round(Ship.Hull * UpgradeScale(UpgradeKind.Hull, .18, .10));
+    private double SpeedScale => UpgradeScale(UpgradeKind.Rigging, .12, .05);
+    private double UpgradeScale(UpgradeKind kind, double early, double advanced) =>
+        1 + Math.Min(3, Level(kind)) * early + Math.Max(0, Level(kind) - 3) * advanced;
     public int Speed => (int)Math.Round(Ship.Speed * SpeedScale);
     public int DailyMoves => (int)Math.Round(Ship.Moves * SpeedScale, MidpointRounding.AwayFromZero);
     public int MovesLeft => Math.Max(0, DailyMoves - Save.SailedToday);
+    public bool ShouldAutoEndDay(bool deferLocalMystery = false) =>
+        Save.AutoEndDay && MovesLeft == 0 && !Save.IncomingAttack.HasValue && Save.MercyOffer is null &&
+        !VictoryPending && !IsThreat(Here) && (deferLocalMystery || NearbyMystery is null) &&
+        !Save.RevoltWarnings.Any(warning => IsOwnedIsland(warning.Key) && GetTaxRate(warning.Key) > warning.Value);
     public int Level(UpgradeKind upgrade) => Save.Upgrades[(int)upgrade];
-    public int UpgradeCost(UpgradeKind upgrade) => Improvements[(int)upgrade].Cost + Level(upgrade) * 40;
     public int Available(CannonKind cannon) => Save.Stock[(int)cannon] - Loadout.Mounts.Count(mount => mount.Cannon == cannon);
     public int AvailableBarricades => Loadout.Barricades - Loadout.Mounts.Count(mount => mount.Barricade);
     public int MannedCannons => Loadout.Mounts.Count(mount => mount.GunnerId.HasValue);
@@ -178,14 +203,14 @@ public sealed partial class Campaign
 
     public bool Buy(CannonKind cannon)
     {
-        if (!PayAtBasecamp(Cannons[(int)cannon].Cost)) return false;
+        if (!PayAtBasecamp(CannonCost(cannon))) return false;
         Save.Stock[(int)cannon]++;
         return true;
     }
 
     public bool BuyBarricade()
     {
-        if (!PayAtBasecamp(Shipyard.BarricadeCost)) return false;
+        if (!PayAtBasecamp(BarricadeCost)) return false;
         Loadout.Barricades++;
         return true;
     }
@@ -246,7 +271,7 @@ public sealed partial class Campaign
     {
         var recruit = AvailableRecruits.FirstOrDefault(card => card.Id == pirate);
         if (recruit is null || !CanAddCrew(replacement) ||
-            !PayAtBasecamp(recruit.Cost)) return false;
+            !PayAtBasecamp(HireCost(recruit))) return false;
         if (replacement is { } id) RemoveCrew(id);
         Loadout.Crew.Add(pirate);
         Loadout.HiredCrewRatings[pirate] = recruit.Overall;
@@ -289,6 +314,8 @@ public sealed partial class Campaign
         if (battle.Settled || battle.Result == BattleResult.InProgress || battle.Encounter != targetTile.Encounter) return;
         battle.Settled = true;
         Save.IncomingAttack = null;
+        var wasAmbush = Save.MysteryAmbush is not null;
+        Save.MysteryAmbush = null;
 
         if (battle.Result == BattleResult.Defeat)
         {
@@ -311,7 +338,10 @@ public sealed partial class Campaign
         var target = targetTile.Encounter;
         var hadWon = Save.VictoryDay.HasValue;
         Save.Gold += target.Reward + battle.Loot;
-        if (IsMobileShip(target.Kind)) Ships.Remove(targetTile.Id);
+        if (IsMobileShip(target.Kind))
+        {
+            if (!wasAmbush) Ships.Remove(targetTile.Id);
+        }
         else if (target.Kind == EncounterKind.Overlord)
         {
             Save.Cleared.Add(Chart.Bosses[targetTile.Region]);

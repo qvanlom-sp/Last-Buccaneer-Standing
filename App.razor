@@ -23,7 +23,7 @@
         @if (!mainMenu && !(screen == Screen.Leaderboard && leaderboardFromMenu) && campaign is { } navigationGame)
         {
         <nav class="bank-nav" aria-label="Game screens">
-            <button class="nav-tab @(screen == Screen.Chart ? "selected" : null)" disabled="@NavigationLocked" aria-pressed="@(screen == Screen.Chart)" @onclick="() => screen = Screen.Chart">Sea chart</button>
+            <button class="nav-tab @(screen == Screen.Chart ? "selected" : null)" disabled="@NavigationLocked" aria-pressed="@(screen == Screen.Chart)" @onclick="OpenSeaChart">Sea chart</button>
             <button class="nav-tab @(screen == Screen.Outfitter ? "selected" : null)" disabled="@NavigationLocked" aria-pressed="@(screen == Screen.Outfitter)" @onclick="OpenOutfitter">Outfitter</button>
             <button class="nav-tab" disabled="@(NavigationLocked || !navigationGame.AtBasecamp)"
                     title="Available at an owned port" aria-haspopup="dialog" @ref="portShopButton" @onclick="OpenPortShop">Port shop</button>
@@ -75,7 +75,7 @@
         <Broadside @key="fight" Fight="fight" Game="active" OnSettled="SettleBattle" OnFinished="ReturnToChart"
                    OnMercyAnswer="AnswerMercy" OnDismissCrew="TrimCrewForOffer" />
     }
-    else if (active.Save.MercyOffer is { } offer)
+    else if (!showingMysteryResult && active.Save.MercyOffer is { } offer)
     {
         <div class="panel mercy-resume"><MercyChoice Card="offer" Game="active" Answer="AnswerMercy" TrimCrew="TrimCrewForOffer" /></div>
     }
@@ -104,6 +104,7 @@
         else
         {
             <ChartView Game="active" Sailing="@sailing" Sail="Sail" NextDay="NextDay" Engage="Engage" OpenOutfitter="OpenOutfitter"
+                       MysteryResolved="SaveMysteryResult" MysteryFinished="FinishMystery" SetAutoEndDay="SetAutoEndDay"
                        ShowPortArrival="@(showPortArrival && !sailing && active.AtBasecamp && !showPortShop)"
                        OpenPortShop="OpenPortShop" DismissPortArrival="() => showPortArrival = false" />
         }
@@ -153,7 +154,9 @@
     private BattleReport? revoltNotice;
     private int taxNoticeVersion;
     private bool sailing;
-    private bool NavigationLocked => sailing || battle is not null || campaign?.Save.MercyOffer is not null ||
+    private bool endingDay;
+    private bool showingMysteryResult;
+    private bool NavigationLocked => sailing || endingDay || showingMysteryResult || battle is not null || campaign?.Save.MercyOffer is not null ||
         campaign?.VictoryPending == true || showVictory;
     private readonly CancellationTokenSource departure = new();
 
@@ -195,6 +198,7 @@
         catch (JsonException) { }
         catch (JSException) { storageFailed = true; }
         campaign = new(save);
+        showingMysteryResult = false;
         queuedScore = null;
         battle = null;
         overlordIntro = null;
@@ -219,6 +223,7 @@
             mainMenu = false;
             screen = Screen.Chart;
             RespondToAttack();
+            await TryAutoEndDay();
         }
         finally { accountBusy = false; }
     }
@@ -287,7 +292,7 @@
 
     private async Task Sail(int id)
     {
-        if (sailing || battle is not null) return;
+        if (sailing || endingDay || battle is not null) return;
         var game = campaign!;
         var path = game.GetRoutes().To(id);
         if (path.Length == 0) return;
@@ -304,26 +309,64 @@
                 if (game.Save.IncomingAttack.HasValue || game.IsThreat(game.Here)) break;
             }
             RespondToAttack();
-            await SaveProgress();
         }
-        catch (OperationCanceledException) when (departure.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (departure.IsCancellationRequested) { return; }
         finally
         {
             sailing = false;
             UpdateDocking();
         }
+        if (!await TryAutoEndDay()) await SaveProgress();
     }
 
     private async Task NextDay()
     {
-        if (sailing || battle is not null) return;
+        if (sailing || endingDay || battle is not null || showingMysteryResult) return;
         taxIncome = campaign!.NextDay();
-        ReadRevoltReport();
-        if (browser is not null) await browser.InvokeVoidAsync("taxCollected", revoltNotice is not null);
-        _ = HideTaxNotice(++taxNoticeVersion);
+        endingDay = true;
+        try
+        {
+            ReadRevoltReport();
+            if (browser is not null) await browser.InvokeVoidAsync("taxCollected", revoltNotice is not null);
+            _ = HideTaxNotice(++taxNoticeVersion);
+            RespondToAttack();
+            UpdateDocking();
+            await SaveProgress();
+        }
+        finally { endingDay = false; }
+    }
+
+    private async Task<bool> TryAutoEndDay(bool deferLocalMystery = false)
+    {
+        if (sailing || endingDay || battle is not null || showingMysteryResult ||
+            campaign?.ShouldAutoEndDay(deferLocalMystery) != true) return false;
+        await NextDay();
+        return true;
+    }
+
+    private async Task OpenSeaChart()
+    {
+        screen = Screen.Chart;
+        await TryAutoEndDay();
+    }
+
+    private async Task SetAutoEndDay(bool enabled)
+    {
+        campaign!.Save.AutoEndDay = enabled;
+        if (!await TryAutoEndDay()) await SaveProgress();
+    }
+
+    private Task SaveMysteryResult()
+    {
+        showingMysteryResult = true;
+        return SaveProgress();
+    }
+
+    private async Task FinishMystery()
+    {
+        showingMysteryResult = false;
         RespondToAttack();
-        UpdateDocking();
-        await SaveProgress();
+        await TryAutoEndDay(deferLocalMystery: true);
     }
 
     private void ReadRevoltReport() =>
@@ -362,7 +405,8 @@
 
     private void Engage()
     {
-        if (!sailing && battle is null && campaign!.HasMannedCannon && campaign.IsThreat(campaign.BattleTarget))
+        if (!sailing && battle is null && campaign!.HasMannedCannon && campaign.IsThreat(campaign.BattleTarget) &&
+            campaign.BattleRestriction(campaign.BattleTarget) is null)
             PrepareBattle();
     }
 
@@ -389,11 +433,12 @@
         await SaveProgress();
     }
 
-    private void ReturnToChart()
+    private async Task ReturnToChart()
     {
         battle = null;
         screen = Screen.Chart;
         UpdateDocking();
+        await TryAutoEndDay();
     }
 
     private async Task ContinueAfterVictory()
@@ -410,7 +455,7 @@
         if (!campaign!.AnswerMercyOffer(choice.Accept, choice.Departure?.PirateId)) return;
         if (choice.Departure is { } departure) await SaveDeparture(departure);
         else await SaveProgress();
-        ReturnToChart();
+        await ReturnToChart();
     }
 
     private Task TrimCrewForOffer(CrewDeparture departure) =>

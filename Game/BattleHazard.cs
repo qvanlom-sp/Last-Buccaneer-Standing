@@ -1,7 +1,7 @@
 namespace Blackwake.Game;
 
 public enum HazardKind { Lightning, Poison, Kraken, Barrels, Skeletons }
-public enum EffectKind { Cannon, Barricade, Ship, Lightning, Poison, Kraken, Barrels, Skeletons, Muzzle, Splash }
+public enum EffectKind { Cannon, Barricade, Ship, Lightning, Poison, Kraken, Barrels, Skeletons, Muzzle, Splash, Misfire }
 
 public sealed record BattleEffect(int Id, EffectKind Kind, float X, float Y, float Scale, float ExpiresAt, int Direction);
 
@@ -52,21 +52,26 @@ public sealed class BattleHazard
     {
         var now = battle.Time;
         var player = battle.Player;
+        var intensity = battle.HazardLevel;
+        var damageScale = 1 + .32f * intensity;
         if (Kind == HazardKind.Skeletons)
         {
-            if (now - startedAt < 1.45f) return false;
+            if (now - startedAt < 1.45f - .16f * intensity) return false;
             battle.SpawnSkeletons();
             return true;
         }
         if (Kind == HazardKind.Poison)
         {
             poisonY ??= player.Y;
-            if (now - startedAt < .55f) return false;
-            if (poisonX > 280)
-                poisonY += Math.Clamp(player.Y - poisonY.Value, -145 * delta, 145 * delta);
-            poisonX -= 295 * delta;
+            if (now - startedAt < .55f - .07f * intensity) return false;
+            if (poisonX > 280 - 12 * intensity)
+            {
+                var tracking = (145 + 15 * intensity) * delta;
+                poisonY += Math.Clamp(player.Y - poisonY.Value, -tracking, tracking);
+            }
+            poisonX -= (295 + 16 * intensity) * delta;
             if (poisonX > player.RailX) return false;
-            battle.HazardStrike(EffectKind.Poison, poisonY.Value, 36, 4, poison: true);
+            battle.HazardStrike(EffectKind.Poison, poisonY.Value, 36 + 3 * intensity, 4 * damageScale, poison: true);
             return true;
         }
 
@@ -76,11 +81,16 @@ public sealed class BattleHazard
             HazardKind.Kraken => (2, 1.55f, 1.12f, 19f, 42f, EffectKind.Kraken),
             _ => (3, .54f, .97f, 29f, 22f, EffectKind.Barrels)
         };
+        count += Kind == HazardKind.Kraken ? intensity / 3 : (intensity + 1) / 2;
+        interval *= 1 - .10f * intensity;
+        warningTime *= 1 - .12f * intensity;
+        radius *= 1 + .10f * intensity;
+        damage *= damageScale;
 
         if (warnings.Count < count && now >= nextWarning)
         {
             // Barrels spread across nearby lanes while the other hazards target the ship's current lane.
-            var offset = Kind == HazardKind.Barrels ? (warnings.Count - 1) * 48 : 0;
+            var offset = Kind == HazardKind.Barrels ? (warnings.Count % 3 - 1) * (48 + 3 * intensity) : 0;
             warnings.Add(new(warnings.Count, Math.Clamp(player.Y + offset, 20, 400), radius, now + warningTime));
             nextWarning = now + interval;
         }

@@ -36,13 +36,23 @@
                        aria-valuetext="@($"{rate}%")" aria-describedby="@($"tax-status-{port.Id}")"
                        @onchange="args => ChangeRate(port.Id, args)" />
                 <p class="tax-port-status" id="@($"tax-status-{port.Id}")">
-                    <span>Est. revolt risk <strong>@($"{Game.RevoltChance(port.Id)}%")</strong></span>
+                    @if (!Game.Save.RevoltWarnings.ContainsKey(port.Id))
+                    {
+                        <span>Est. revolt risk <strong>@($"{Game.RevoltChance(port.Id)}%")</strong></span>
+                    }
                     @if (Game.PaysHalfTax(port.Id))
                     {
                         <span class="gold" title="The regional overlord takes half the taxes">½ income</span>
                     }
                     <span class="tax-last-payment">Last payout <strong>@(payment is { } amount ? $"{amount:N0} Doubloons" : "No payment yet")</strong></span>
                 </p>
+                @if (Game.Save.RevoltWarnings.TryGetValue(port.Id, out var safeRate))
+                {
+                    <p class="@(rate > safeRate ? "coral" : "gold")">
+                        @(rate > safeRate ? $"Revolt at dawn unless taxes drop to {safeRate}% or lower."
+                            : $"The port will stay loyal at dawn if taxes remain at {safeRate}% or lower.")
+                    </p>
+                }
             </div>
         }
     </div>

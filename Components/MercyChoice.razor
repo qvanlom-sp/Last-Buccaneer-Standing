@@ -1,6 +1,6 @@
-<section class="mercy-choice" aria-label="Mercy recruit">
-    <h3>A gunner begs for mercy</h3>
-    <p>Spare them and they’ll join your crew for free.</p>
+<section class="mercy-choice" aria-label="Crew offer">
+    <h3>@(Card.IsCastaway ? "A rescued gunner offers to join" : "A gunner begs for mercy")</h3>
+    <p>@(Card.IsCastaway ? "Give them a berth and they’ll join your crew for free." : "Spare them and they’ll join your crew for free.")</p>
     <PirateCardView Card="Card" Status="Free to recruit" Featured="true" />
     @if (Game.CrewFull)
     {
@@ -24,7 +24,7 @@
     <div class="mercy-actions">
         @if (!Game.CrewFull)
         {
-            <button type="button" class="button primary" disabled="@answering" @onclick="() => Decide(true)">Spare and recruit</button>
+            <button type="button" class="button primary" disabled="@answering" @onclick="() => Decide(true)">@(Card.IsCastaway ? "Recruit gunner" : "Spare and recruit")</button>
         }
         <button type="button" class="button" disabled="@answering" @onclick="() => Decide(false)">Decline</button>
     </div>
