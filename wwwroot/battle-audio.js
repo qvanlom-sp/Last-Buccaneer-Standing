@@ -51,6 +51,32 @@ export async function playTaxSound() {
     playEffects(["coins"]);
 }
 
+export async function playRevoltSound() {
+    if (!context || muted || !volume) return;
+    await resume;
+    if (context.state !== "running" || muted || !volume) return;
+
+    const alarm = context.createGain();
+    const now = context.currentTime;
+    alarm.gain.setValueAtTime(.001, now);
+    alarm.gain.exponentialRampToValueAtTime(.24, now + .035);
+    alarm.gain.exponentialRampToValueAtTime(.04, now + .28);
+    alarm.gain.exponentialRampToValueAtTime(.2, now + .34);
+    alarm.gain.exponentialRampToValueAtTime(.001, now + .74);
+    alarm.connect(master);
+    for (const note of [185, 261]) {
+        const horn = context.createOscillator();
+        horn.type = "triangle";
+        horn.frequency.setValueAtTime(note, now);
+        horn.frequency.setValueAtTime(note * .71, now + .28);
+        horn.frequency.exponentialRampToValueAtTime(note * .60, now + .74);
+        horn.connect(alarm);
+        if (note === 261) horn.addEventListener("ended", () => alarm.disconnect(), { once: true });
+        horn.start(now);
+        horn.stop(now + .76);
+    }
+}
+
 export function mount(settings) {
     const slider = settings.querySelector("[data-effect-volume]");
     const button = settings.querySelector("[data-effect-mute]");

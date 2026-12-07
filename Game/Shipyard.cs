@@ -26,6 +26,7 @@ public sealed class Loadout
 {
     public ShipKind Ship { get; set; }
     public List<ShipKind> Fleet { get; set; } = [ShipKind.Sloop];
+    public Dictionary<ShipKind, string> ShipNames { get; set; } = [];
     public List<int> Crew { get; set; } = [1, 2];
     public Dictionary<int, int> HiredCrewRatings { get; set; } = [];
     public List<PirateCard> MercyRecruits { get; set; } = [];

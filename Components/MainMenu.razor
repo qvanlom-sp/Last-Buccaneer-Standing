@@ -1,0 +1,60 @@
+<section class="panel captain-menu" aria-labelledby="captain-menu-title">
+    <div class="captain-menu-art" aria-hidden="true"><img src="art/ships/galleon.png" alt="" /></div>
+    <div class="captain-menu-body">
+        <h2 id="captain-menu-title">Captain’s quarters</h2>
+        <div class="captain-menu-actions">
+            @if (Username is not null)
+            {
+                <button class="button primary" disabled="@Busy" @onclick="Sail">Continue campaign</button>
+            }
+            <button class="button" disabled="@Busy" @onclick="OpenLeaderboard">Leaderboard</button>
+        </div>
+        @if (Username is { } signedIn && !showSignIn)
+        {
+            <p>Playing as <strong>@signedIn</strong></p>
+            <div class="captain-menu-actions">
+                <button class="button" disabled="@Busy" @onclick="() => showSignIn = true">Sign in again</button>
+                <button class="button" disabled="@Busy" @onclick="SignOut">Sign out</button>
+            </div>
+        }
+        else
+        {
+            <p>Enter a username and passkey to sign in. A new username creates a captain.</p>
+            <form class="captain-form" @onsubmit="Submit" @onsubmit:preventDefault>
+                <label>Username
+                    <input required maxlength="128"
+                           autocomplete="username" @bind="username" @bind:event="oninput" />
+                </label>
+                <label>Four-digit passkey
+                    <input type="password" inputmode="numeric" required minlength="4" maxlength="4" pattern="[0-9]{4}"
+                           autocomplete="current-password" @bind="pin" @bind:event="oninput" />
+                </label>
+                <button class="button primary" type="submit" disabled="@Busy">Continue</button>
+            </form>
+        }
+        @if (!string.IsNullOrEmpty(Error)) { <p class="coral" role="alert">@Error</p> }
+        <p>Sign in to play. Your score is shared on the leaderboard and your campaign is saved in this browser.</p>
+    </div>
+</section>
+
+@code {
+    [Parameter] public string? Username { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback Sail { get; set; }
+    [Parameter] public EventCallback OpenLeaderboard { get; set; }
+    [Parameter] public EventCallback SignOut { get; set; }
+    [Parameter] public EventCallback<(string Username, string Pin)> Authenticate { get; set; }
+
+    private bool showSignIn;
+    private string username = "";
+    private string pin = "";
+
+    private async Task Submit()
+    {
+        var passkey = pin;
+        pin = "";
+        await Authenticate.InvokeAsync((username.Trim(), passkey));
+        if (string.IsNullOrEmpty(Error)) showSignIn = false;
+    }
+}

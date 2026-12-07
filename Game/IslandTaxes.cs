@@ -6,6 +6,8 @@ public sealed class IslandLedger
 {
     public int Revolts { get; set; }
     public int? LastPayment { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? LastPaymentDay { get; set; }
     public int? TaxRate { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? RaiderTileId { get; set; }
@@ -15,19 +17,23 @@ public static class IslandTaxes
 {
     public const int DefaultRate = 9;
     public const int MaximumRate = 30;
+    public const string RevoltTitle = "Port revolt";
     public static int DailyEstimate(SeaTile island, int rate) =>
         ((island.Region == 0 ? 90 : 115 + SeaChart.Difficulty(island.Region) * 65) * rate + 50) / 100;
 }
 
 public sealed partial class Campaign
 {
-    public IEnumerable<SeaTile> TaxIslands => Chart.Ports.Where(tile => IsOwnedIsland(tile.Id) || IsInRevolt(tile.Id));
+    public IEnumerable<SeaTile> TaxIslands => Chart.Ports.Where(tile => IsOwnedIsland(tile.Id));
 
     public bool IsOwnedIsland(int id) =>
         Chart.Tiles[id].Encounter.Kind == EncounterKind.Fort && Save.Cleared.Contains(id);
     public bool IsInRevolt(int id) =>
         !IsOwnedIsland(id) && GetIslandLedger(id) is { Revolts: > 0 };
     public IslandLedger? GetIslandLedger(int id) => Save.IslandLedgers.GetValueOrDefault(id);
+    public int? GetLatestDailyPayment(int id) =>
+        GetIslandLedger(id) is { } ledger && (ledger.LastPaymentDay ?? Save.Day) == Save.Day
+            ? ledger.LastPayment : null;
     public int GetTaxRate(int id) => GetIslandLedger(id)?.TaxRate ?? Save.UniversalTaxRate;
     public bool PaysHalfTax(int id) => IsOwnedIsland(id) && HasActiveOverlord(Chart.Tiles[id].Region);
 
@@ -87,7 +93,7 @@ public sealed partial class Campaign
         var total = 0;
         var collected = false;
         // Roll against the positions shown on the chart before any ship moves or new rebels spawn.
-        var islands = Chart.Ports.Where(tile => IsOwnedIsland(tile.Id))
+        var islands = TaxIslands
             .Select(tile => (Island: tile, Chance: RevoltChance(tile.Id))).ToArray();
         foreach (var (island, chance) in islands)
         {
@@ -105,6 +111,7 @@ public sealed partial class Campaign
             var payment = Math.Max(0, estimate + random.Next(-variance, variance + 1));
             if (PaysHalfTax(island.Id)) payment /= 2;
             ledger.LastPayment = payment;
+            ledger.LastPaymentDay = Save.Day;
             total += payment;
             collected = true;
         }
@@ -115,8 +122,8 @@ public sealed partial class Campaign
         if (revolts.Count > 0)
         {
             var names = string.Join(", ", revolts);
-            var income = collected ? $" Other ports paid {total} doubloons." : "";
-            Save.Report = new("Port revolt", $"{names} stopped paying taxes. Reclaim each port to restore its income.{income}");
+            var income = collected ? $" Other ports paid {total} Doubloons." : "";
+            Save.Report = new(IslandTaxes.RevoltTitle, $"{names} broke away. You lost control and tax income until you reclaim the {(revolts.Count == 1 ? "port" : "ports")}.{income}");
         }
         else Save.Report = null;
         return total;
@@ -126,7 +133,7 @@ public sealed partial class Campaign
     {
         Save.Cleared.Remove(island.Id);
         ledger.Revolts++;
-        ledger.LastPayment = null;
+        if (ledger.LastPayment.HasValue) ledger.LastPaymentDay ??= Save.Day - 1;
         // Each island can support one rebel crew. A later revolt replaces any crew still at large.
         var priorCrew = Ships.FirstOrDefault(pair => pair.Value.RebelIslandId == island.Id);
         if (priorCrew.Value is not null) Ships.Remove(priorCrew.Key);

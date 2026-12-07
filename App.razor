@@ -8,7 +8,7 @@
             <div class="brand-mark" aria-hidden="true"><svg viewBox="-12 -12 24 24"><NauticalMark Kind="anchor" /></svg></div>
             <h1>Last Buccaneer Standing</h1>
         </div>
-        @if (campaign is { } game)
+        @if (!mainMenu && campaign is { } game)
         {
             <div class="metrics" aria-label="Campaign status">
                 <div><span>Day</span><strong>@game.Save.Day</strong></div>
@@ -20,7 +20,7 @@
 
     <MusicPlayer Doubloons="@(battle is null || overlordIntro is not null ? campaign?.Save.Gold : null)" TaxIncome="taxIncome">
         <Navigation>
-        @if (campaign is { } navigationGame)
+        @if (!mainMenu && !(screen == Screen.Leaderboard && leaderboardFromMenu) && campaign is { } navigationGame)
         {
         <nav class="bank-nav" aria-label="Game screens">
             <button class="nav-tab @(screen == Screen.Chart ? "selected" : null)" disabled="@NavigationLocked" aria-pressed="@(screen == Screen.Chart)" @onclick="() => screen = Screen.Chart">Sea chart</button>
@@ -28,6 +28,9 @@
             <button class="nav-tab" disabled="@(NavigationLocked || !navigationGame.AtBasecamp)"
                     title="Available at an owned port" aria-haspopup="dialog" @ref="portShopButton" @onclick="OpenPortShop">Port shop</button>
             <button class="nav-tab @(screen == Screen.Taxes ? "selected" : null)" disabled="@NavigationLocked" aria-pressed="@(screen == Screen.Taxes)" @onclick="() => screen = Screen.Taxes">Taxes</button>
+            <button class="nav-tab @(screen == Screen.Worth ? "selected" : null)" disabled="@NavigationLocked" @onclick="() => screen = Screen.Worth">Net worth</button>
+            <button class="nav-tab @(screen == Screen.Leaderboard ? "selected" : null)" disabled="@NavigationLocked" @onclick="OpenLeaderboard">Leaderboard</button>
+            <button class="nav-tab" disabled="@NavigationLocked" @onclick="() => mainMenu = true">Menu</button>
             @if (navigationGame.Save.VictoryDay.HasValue)
             {
                 <button class="nav-tab" disabled="@NavigationLocked" @onclick="() => showVictory = true">Campaign victory</button>
@@ -37,9 +40,31 @@
         </Navigation>
     </MusicPlayer>
 
-    @if (campaign is not { } active)
+    @if (!mainMenu && revoltNotice is { } revolt)
+    {
+        <aside class="revolt-alert">
+            <div role="alert"><strong>@revolt.Title</strong><p>@revolt.Detail</p></div>
+            <button class="button" aria-label="Dismiss revolt alert" @onclick="DismissRevolt">Dismiss</button>
+        </aside>
+    }
+
+    @if (initializing)
     {
         <p class="loading">Unfurling the sea chart…</p>
+    }
+    else if (mainMenu)
+    {
+        <MainMenu Username="@username" Error="@accountError" Busy="accountBusy" Sail="ContinueCampaign"
+                  OpenLeaderboard="OpenLeaderboard" SignOut="SignOut" Authenticate="Authenticate" />
+    }
+    else if (screen == Screen.Leaderboard)
+    {
+        <Leaderboard Entries="leaderboard" Loading="leaderboardLoading" Error="@leaderboardError"
+                     SyncError="@leaderboardSyncError" Username="@username" Refresh="RefreshLeaderboard" Back="CloseLeaderboard" />
+    }
+    else if (campaign is not { } active)
+    {
+        <p class="loading">Sign in to start a campaign.</p>
     }
     else if (overlordIntro is { } district)
     {
@@ -72,6 +97,10 @@
         {
             <TaxMenu Game="active" SetRate="SetTaxRate" SetUniversalRate="SetUniversalTaxRate" />
         }
+        else if (screen == Screen.Worth)
+        {
+            <WorthChart @key="active" Game="active" />
+        }
         else
         {
             <ChartView Game="active" Sailing="@sailing" Sail="Sail" NextDay="NextDay" Engage="Engage" OpenOutfitter="OpenOutfitter"
@@ -97,8 +126,22 @@
     private Battle? battle;
     private Region? overlordIntro;
     private IJSObjectReference? browser;
-    private enum Screen { Chart, Outfitter, Taxes }
+    private IJSObjectReference? accounts;
+    private enum Screen { Chart, Outfitter, Taxes, Worth, Leaderboard }
     private Screen screen;
+    private Screen previousScreen;
+    private bool mainMenu = true;
+    private bool leaderboardFromMenu;
+    private bool accountBusy;
+    private bool initializing = true;
+    private string? username;
+    private string? captainId;
+    private string? accountError;
+    private LeaderboardEntry[] leaderboard = [];
+    private bool leaderboardLoading;
+    private string? leaderboardError;
+    private string? leaderboardSyncError;
+    private LeaderboardScore? queuedScore;
     private bool storageFailed;
     private bool confirmNew;
     private bool showVictory;
@@ -107,6 +150,7 @@
     private int? dockedPort;
     private ElementReference portShopButton;
     private int? taxIncome;
+    private BattleReport? revoltNotice;
     private int taxNoticeVersion;
     private bool sailing;
     private bool NavigationLocked => sailing || battle is not null || campaign?.Save.MercyOffer is not null ||
@@ -117,19 +161,128 @@
     {
         if (!firstRender) return;
         browser = await JS.InvokeAsync<IJSObjectReference>("import", "./game.js");
+        accounts = await JS.InvokeAsync<IJSObjectReference>("import", "./accounts.js");
+        await ApplyAccount(await accounts.InvokeAsync<string[]>("restoreAccount"));
+        initializing = false;
+        StateHasChanged();
+    }
+
+    private async Task ApplyAccount(string[] result)
+    {
+        accountError = result[2].Length == 0 ? null : result[2];
+        if (result[1].Length == 0)
+        {
+            username = captainId = null;
+            campaign = null;
+            revoltNotice = null;
+            taxIncome = null;
+            return;
+        }
+        username = result[0];
+        if (captainId == result[1] && campaign is not null) return;
+        captainId = result[1];
+        await LoadCampaign();
+    }
+
+    private async Task LoadCampaign()
+    {
         CampaignSave? save = null;
         try
         {
-            var raw = await browser.InvokeAsync<string?>("load");
+            var raw = await browser!.InvokeAsync<string?>("load", captainId);
             if (raw is not null) save = JsonSerializer.Deserialize(raw, SaveJson.Default.CampaignSave);
         }
         catch (JsonException) { }
         catch (JSException) { storageFailed = true; }
         campaign = new(save);
-        RespondToAttack();
+        queuedScore = null;
+        battle = null;
+        overlordIntro = null;
+        screen = Screen.Chart;
+        showVictory = showPortShop = confirmNew = false;
+        dockedPort = null;
+        taxIncome = null;
+        taxNoticeVersion++;
+        ReadRevoltReport();
         UpdateDocking();
         await SaveProgress();
-        StateHasChanged();
+    }
+
+    private async Task ContinueCampaign()
+    {
+        if (accounts is null || accountBusy || captainId is null) return;
+        accountBusy = true;
+        try
+        {
+            await ApplyAccount(await accounts.InvokeAsync<string[]>("restoreAccount"));
+            if (campaign is null) return;
+            mainMenu = false;
+            screen = Screen.Chart;
+            RespondToAttack();
+        }
+        finally { accountBusy = false; }
+    }
+
+    private async Task Authenticate((string Username, string Pin) attempt)
+    {
+        if (accounts is null || accountBusy) return;
+        accountBusy = true;
+        accountError = null;
+        try
+        {
+            var result = await accounts.InvokeAsync<string[]>("authenticate", attempt.Username, attempt.Pin);
+            if (result[2].Length != 0) { accountError = result[2]; return; }
+            await ApplyAccount(result);
+        }
+        finally { accountBusy = false; }
+    }
+
+    private async Task SignOut()
+    {
+        if (accounts is null || accountBusy) return;
+        accountBusy = true;
+        try
+        {
+            await accounts.InvokeVoidAsync("signOut");
+            await ApplyAccount(["", "", ""]);
+        }
+        finally { accountBusy = false; }
+    }
+
+    private Task OpenLeaderboard()
+    {
+        leaderboardFromMenu = mainMenu;
+        previousScreen = screen == Screen.Leaderboard ? Screen.Chart : screen;
+        mainMenu = false;
+        screen = Screen.Leaderboard;
+        return RefreshLeaderboard();
+    }
+
+    private void CloseLeaderboard()
+    {
+        mainMenu = leaderboardFromMenu;
+        screen = previousScreen;
+    }
+
+    private async Task RefreshLeaderboard()
+    {
+        if (accounts is null || leaderboardLoading) return;
+        leaderboardLoading = true;
+        leaderboardError = leaderboardSyncError = null;
+        try
+        {
+            if (username is not null && campaign is { } game)
+            {
+                var score = game.CurrentScore;
+                var error = await accounts.InvokeAsync<string>("publishScore", score.Completion, score.Day, score.NetWorth, score.Finished, score.RunId);
+                if (error.Length != 0) leaderboardSyncError = error;
+            }
+            var result = await accounts.InvokeAsync<string[]>("getLeaderboard");
+            if (result[1].Length != 0) leaderboardError = result[1];
+            else leaderboard = JsonSerializer.Deserialize(result[0], SaveJson.Default.LeaderboardEntryArray) ?? [];
+        }
+        catch (JsonException) { leaderboardError = "The leaderboard returned data this game could not read."; }
+        finally { leaderboardLoading = false; }
     }
 
     private async Task Sail(int id)
@@ -165,11 +318,22 @@
     {
         if (sailing || battle is not null) return;
         taxIncome = campaign!.NextDay();
+        ReadRevoltReport();
+        if (browser is not null) await browser.InvokeVoidAsync("taxCollected", revoltNotice is not null);
         _ = HideTaxNotice(++taxNoticeVersion);
         RespondToAttack();
         UpdateDocking();
         await SaveProgress();
-        if (browser is not null) await browser.InvokeVoidAsync("taxCollected");
+    }
+
+    private void ReadRevoltReport() =>
+        revoltNotice = campaign!.Save.Report is { Title: IslandTaxes.RevoltTitle } report ? report : null;
+
+    private async Task DismissRevolt()
+    {
+        if (ReferenceEquals(campaign!.Save.Report, revoltNotice)) campaign.Save.Report = null;
+        revoltNotice = null;
+        await SaveProgress();
     }
 
     private async Task HideTaxNotice(int version)
@@ -264,6 +428,7 @@
     {
         campaign = new();
         taxIncome = null;
+        revoltNotice = null;
         taxNoticeVersion++;
         confirmNew = false;
         showVictory = false;
@@ -302,18 +467,30 @@
 
     private async Task SaveProgress()
     {
-        if (browser is null || storageFailed) return;
-        try
+        if (campaign is not { } game || captainId is null) return;
+        game.RecordWorth();
+        if (browser is not null && !storageFailed)
         {
-            var json = JsonSerializer.Serialize(campaign!.Save, SaveJson.Default.CampaignSave);
-            await browser.InvokeVoidAsync("save", json);
+            try
+            {
+                var json = JsonSerializer.Serialize(game.Save, SaveJson.Default.CampaignSave);
+                await browser.InvokeVoidAsync("save", json, captainId);
+            }
+            catch (JSException) { storageFailed = true; }
         }
-        catch (JSException) { storageFailed = true; }
+        if (accounts is not null)
+        {
+            var score = game.CurrentScore;
+            if (score == queuedScore) return;
+            queuedScore = score;
+            await accounts.InvokeVoidAsync("queueScore", score.Completion, score.Day, score.NetWorth, score.Finished, score.RunId);
+        }
     }
 
     public async ValueTask DisposeAsync()
     {
         await departure.CancelAsync();
+        if (accounts is not null) await accounts.DisposeAsync();
         if (browser is not null) await browser.DisposeAsync();
     }
 }

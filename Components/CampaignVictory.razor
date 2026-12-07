@@ -11,6 +11,10 @@
             <div><dt>Ports captured</dt><dd>@Game.TotalPorts</dd></div>
             <div><dt>Overlords defeated</dt><dd>@Game.TotalOverlords</dd></div>
             <div><dt>Campaign completed</dt><dd>100%</dd></div>
+            @if (Game.Save.VictoryScore is { } score)
+            {
+                <div><dt>Final net worth</dt><dd>@score.NetWorth.ToString("N0")</dd></div>
+            }
         </dl>
         <button type="button" class="button primary" @onclick="Continue">Return to sea chart</button>
     </div>

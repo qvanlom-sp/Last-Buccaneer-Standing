@@ -1,14 +1,24 @@
 # Last Buccaneer Standing
 
-Last Buccaneer Standing is a single-player pirate game built with C# and standalone Blazor WebAssembly. It runs entirely in the browser.
+Last Buccaneer Standing runs its single-player campaign in Blazor WebAssembly. Supabase stores captain accounts and the shared leaderboard.
 
 ## Run locally
 
 Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), then run the following from this folder. Open the local URL that the command prints.
 
 ```powershell
-dotnet run --project Blackwake.csproj
+dotnet run --project Blackwake.csproj --urls http://127.0.0.1:5189
 ```
+
+Local previews use the Supabase project configured in `wwwroot/leaderboard-config.json`. Players sign in before starting or resuming a campaign.
+
+## Accounts and captain rankings
+
+Enter a username of 1–64 characters and a four-digit game passkey on the main menu. **Continue** signs you in or creates a captain when the name is new. Each captain’s campaign stays in the browser where it was played. The public leaderboard shares each captain’s name, completion, days, and net worth. A campaign on another device can replace an unfinished ranked run by exceeding its completion percentage.
+
+**Net worth** includes Doubloons, every owned ship, mounted and reserve equipment counted once, each purchased upgrade level, and the crew aboard. Paid crew count at their hire costs. Free crew are valued at twice their Overall rating. The chart records campaign days and highlights raids, victories, defeats, retreats, and port revolts. Select a marker or log entry for details.
+
+Winning locks the leaderboard at the day, completion, and net worth achieved on victory. The ship’s log and net-worth graph keep updating as you play. Rankings use browser-reported game stats and are intended for casual play.
 
 ## Play
 
@@ -47,4 +57,12 @@ Put new audio files in `wwwroot/music/` and add their display titles and filenam
 2. Open **Actions → Deploy Last Buccaneer Standing to GitHub Pages → Run workflow**, choose the default branch, and run it. This starts a fresh run after Pages is configured.
 3. Once the deploy job succeeds, open its **github-pages** link. Push future commits to the default branch from GitHub Desktop to redeploy automatically.
 
-The workflow publishes only the Blazor static files. Relative URLs support hosting under the repository path. The build uses public .NET packages and needs no API keys or private package feed. [Microsoft's Blazor GitHub Pages guide](https://learn.microsoft.com/en-us/aspnet/core/blazor/host-and-deploy/webassembly/github-pages?view=aspnetcore-10.0)
+The workflow publishes the Blazor static files. Relative URLs support hosting under the repository path. [Microsoft's Blazor GitHub Pages guide](https://learn.microsoft.com/en-us/aspnet/core/blazor/host-and-deploy/webassembly/github-pages?view=aspnetcore-10.0)
+
+### Enable shared accounts on the published site
+
+1. Open the project’s **SQL Editor** in Supabase and run the [leaderboard migration](supabase/migrations/20261206000000_leaderboard.sql), then the [unified sign-in migration](supabase/migrations/20261206000001_unified_sign_in.sql). They preserve existing Supabase accounts when reapplied.
+2. Set `projectUrl` and `publishableKey` in [leaderboard-config.json](wwwroot/leaderboard-config.json). GitHub Pages publishes this file as-is. Use the project's `sb_publishable_` key here. Keep database passwords and server-side keys out of the repository.
+3. Rerun the Pages workflow after publishing the changes. The local preview and published game both call the configured Supabase project directly.
+
+The database hashes passkeys, limits repeated sign-in attempts, and locks victory scores. The Supabase leaderboard starts fresh.

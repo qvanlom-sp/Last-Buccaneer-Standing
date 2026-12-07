@@ -12,12 +12,12 @@
             <p class="battle-outcome">@OutcomeMessage</p>
             @if (Fight.Result == BattleResult.Victory)
             {
-                <strong class="battle-prize">+@Fight.Prize.ToString("N0") doubloons</strong>
+                <strong class="battle-prize">+@Fight.Prize.ToString("N0") Doubloons</strong>
             }
             else
             {
-                <strong class="battle-prize battle-loss">@($"−{Fight.DoubloonsLost:N0} doubloons")</strong>
-                @if (Fight.Loot > 0) { <p>@Fight.Loot.ToString("N0") doubloons recovered from cargo.</p> }
+                <strong class="battle-prize battle-loss">@($"−{Fight.DoubloonsLost:N0} Doubloons")</strong>
+                @if (Fight.Loot > 0) { <p>@Fight.Loot.ToString("N0") Doubloons recovered from cargo.</p> }
             }
         </div>
         @if (Fight.MercyOffer is { } recruit)
@@ -32,23 +32,19 @@
 }
 else
 {
-<section class="panel battle-panel" aria-labelledby="battle-heading">
-    <div class="panel-heading">
-        <div>
-            <p class="eyebrow">@(Fight.IsMerchant ? "Merchant raid" : Fight.IsFort ? "Coastal attack" : "Ship battle")</p>
-            <h2 id="battle-heading">@Fight.Encounter.Name</h2>
-            <p>@EnemyProfile</p>
-        </div>
-        <div class="moves"><strong>@Math.Max(0, (int)Math.Ceiling(Fight.Duration - Fight.CombatTime))s</strong><span>@(Fight.IsMerchant ? $"{Fight.Loot} looted" : "remaining")</span></div>
-    </div>
+<section class="panel battle-panel" aria-label="@(Fight.IsMerchant ? "Merchant raid" : Fight.IsFort ? "Coastal attack" : "Ship battle")">
     <div class="battle-status">
         <div class="hull-status friendly">
-            <strong>@Fight.Player.Ship.Name · @Math.Ceiling(Fight.Player.Hull) / @Fight.Player.MaxHull</strong>
+            <div class="hull-label"><strong>@Fight.Player.Ship.Name</strong><span>@Math.Ceiling(Fight.Player.Hull) / @Fight.Player.MaxHull</span></div>
             <progress value="@Fight.Player.Hull" max="@Fight.Player.MaxHull" aria-label="Your hull"></progress>
         </div>
+        <div class="battle-clock">
+            <strong aria-label="Seconds remaining">@Math.Max(0, (int)Math.Ceiling(Fight.Duration - Fight.CombatTime))s</strong>
+            @if (Fight.IsMerchant) { <small>@Fight.Loot looted</small> }
+        </div>
         <div class="hull-status hostile">
-            <strong>@(Fight.IsFort ? "Fort" : "Enemy hull") · @Math.Ceiling(Fight.Enemy.Hull) / @Fight.Enemy.MaxHull</strong>
-            <progress value="@Fight.Enemy.Hull" max="@Fight.Enemy.MaxHull" aria-label="Enemy hull"></progress>
+            <div class="hull-label"><strong>@Fight.Encounter.Name</strong><span>@Math.Ceiling(Fight.Enemy.Hull) / @Fight.Enemy.MaxHull</span></div>
+            <progress value="@Fight.Enemy.Hull" max="@Fight.Enemy.MaxHull" aria-label="@($"{Fight.Encounter.Name} {(Fight.IsFort ? "fort health" : "hull")}")"></progress>
         </div>
     </div>
     <div class="arena">
@@ -119,8 +115,8 @@ else
     <div class="chart-key">
         <span>Steer with W/S, ↑/↓, or a tap. Manned cannons fire automatically.</span>
         @if (Fight.IsFort) { <span><b class="coral">Dashed lines</b> show where the fort has aimed.</span> }
-        <span><b class="teal">×2–5</b> Cannonballs</span><span><b class="violet">×1.25–2</b> Size and damage</span>
-        <span><b class="gold">F</b> Ignite</span><span><b class="coral">×</b> Block</span>
+        <span><b class="teal">Multiply</b> projectiles</span><span><b class="violet">Enlarge</b> shots</span>
+        <span><b class="gold">Ignite</b> shots</span><span><b class="coral">Block</b> shots</span>
         @if (Fight.Poisoned) { <span><b class="teal">Poisoned</b> Hull losing health</span> }
     </div>
 </section>
@@ -247,17 +243,6 @@ else
     }
 
     private static string Number(float value) => value.ToString("0.##", CultureInfo.InvariantCulture);
-    private string EnemyProfile
-    {
-        get
-        {
-            var type = Fight.IsFort ? $"{Fight.Enemy.Ship.Decks}-level battery" : Fight.Enemy.Ship.Class;
-            var guns = Fight.Enemy.Guns.Count(gun => gun.CanFire);
-            var walls = Fight.Enemy.Barricades.Count(wall => wall.Health > 0);
-            var cargo = Fight.IsMerchant ? $" · {Fight.Enemy.Chests.Count(chest => chest.Health > 0)} chests" : "";
-            return $"{type} · {guns} {(guns == 1 ? "gun" : "guns")} · {walls} {(walls == 1 ? "barricade" : "barricades")}{cargo}";
-        }
-    }
     private static string Translate(float x, float y) => $"translate({Number(x)} {Number(y)})";
     private static string GateLabel(Gate gate) => gate.Kind switch
     {

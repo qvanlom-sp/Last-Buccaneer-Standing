@@ -44,6 +44,8 @@ public sealed partial class Campaign
 
     private void PursuePlayer()
     {
+        if (Save.LastDefeatDay == Save.Day) return;
+
         var nearby = Ships.Where(pair => pair.Value.Kind == EncounterKind.Pirate &&
             SeaChart.Distance(pair.Key, Save.Position) <= PursuitRange)
             .OrderBy(pair => SeaChart.Distance(pair.Key, Save.Position)).ToArray();

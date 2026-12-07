@@ -23,11 +23,12 @@ public sealed class Shot(int id, float x, float y, float speed, float drift, flo
         oldY + (Y - oldY) * ((target - oldX) / (X - oldX));
 }
 
-public sealed record Gate(float X, float Center, float Amplitude, float Phase, GateKind Kind, float Radius, float Width, float Factor)
+public sealed record Gate(float X, float Center, float Amplitude, float Phase, float Frequency,
+    GateKind Kind, float Radius, float Width, float Factor)
 {
     public float Health { get; set; } = 70;
     public bool Destroyed => Kind == GateKind.Barrier && Health <= 0;
-    public float Y(float time) => Center + Amplitude * MathF.Sin(time * .86f + Phase);
+    public float Y(float time) => Center + Amplitude * MathF.Sin(time * Frequency + Phase);
 }
 
 public sealed class Battle
@@ -51,7 +52,8 @@ public sealed class Battle
     {
         this.random = random ?? Random.Shared;
         Encounter = campaign.BattleTarget.Encounter;
-        Player = new(campaign.Ship, campaign.Hull, campaign.Speed, true,
+        var playerShip = campaign.Ship with { Name = campaign.ShipName(campaign.Ship.Kind) };
+        Player = new(playerShip, campaign.Hull, campaign.Speed, true,
             campaign.Loadout.Mounts, campaign.GetPirate);
         var enemy = EnemyFleet.For(Encounter);
         var ship = Shipyard.GetShip(enemy.Ship);
@@ -233,24 +235,47 @@ public sealed class Battle
 
     private Gate[] CreateGates()
     {
-        var kinds = Enum.GetValues<GateKind>();
-        random.Shuffle(kinds);
-        var gates = new Gate[kinds.Length];
-        for (var index = 0; index < kinds.Length; index++)
+        List<GateKind> kinds = [];
+        foreach (var kind in Enum.GetValues<GateKind>())
         {
-            var kind = kinds[index];
-            var (lane, factor) = kind switch
+            var count = random.Next(100) switch
             {
-                GateKind.Multiply => (101, random.Next(2, 6)),
-                GateKind.Enlarge => (283, random.Next(5, 9) * .25f),
-                GateKind.Fire => (196, 1f),
-                _ => (341, 1f)
+                < 30 => 0,
+                < 70 => 1,
+                < 90 => 2,
+                _ => 3
             };
-            gates[index] = new(265 + 104 * index + random.Next(0, 61), lane + random.Next(-15, 16),
-                random.Next(32, 55), random.NextSingle() * MathF.Tau, kind,
-                random.Next(17, 38), random.Next(32, 51), factor);
+            for (var copy = 0; copy < count; copy++) kinds.Add(kind);
+        }
+        if (kinds.Count == 0) return [];
+
+        var order = kinds.ToArray();
+        random.Shuffle(order);
+        var gates = new Gate[order.Length];
+        const float left = 210;
+        const float right = 690;
+        var slotWidth = (right - left) / gates.Length;
+        for (var index = 0; index < gates.Length; index++)
+        {
+            var kind = order[index];
+            var factor = kind switch
+            {
+                GateKind.Multiply => random.Next(2, 6),
+                GateKind.Enlarge => random.Next(5, 9) * .25f,
+                _ => 1f
+            };
+            // Keep gates in crossing order and leave a gap even for the densest roll.
+            var width = Roll(24, Math.Min(58, slotWidth - 8));
+            var x = left + index * slotWidth + Roll(width / 2 + 4, slotWidth - width / 2 - 4);
+            var radius = Roll(17, 44);
+            var amplitude = Roll(18, 78);
+            var margin = radius + amplitude + 8;
+            gates[index] = new(x, Roll(margin, 420 - margin), amplitude, Roll(0, MathF.Tau),
+                Roll(.42f, 1.32f), kind, radius, width, factor);
         }
         return gates;
+
+        float Roll(float min, float max) => min + random.NextSingle() * (max - min);
     }
 
     private void BeginStage()
@@ -303,7 +328,7 @@ public sealed class Battle
             shot.X += shot.Speed * delta;
             shot.Y += shot.Drift * delta;
             var target = shot.FromPlayer ? Enemy : Player;
-            if (ApplyGates(shot, oldX, oldY) || HitReinforcements(shot, oldX, oldY) || HitVessel(target, shot, oldX, oldY))
+            if (ApplyGates(shot, oldX, oldY, delta) || HitReinforcements(shot, oldX, oldY) || HitVessel(target, shot, oldX, oldY))
             {
                 shots.RemoveAt(index);
                 continue;
@@ -335,14 +360,16 @@ public sealed class Battle
         return false;
     }
 
-    private bool ApplyGates(Shot shot, float oldX, float oldY)
+    private bool ApplyGates(Shot shot, float oldX, float oldY, float delta)
     {
-        if (Math.Max(oldX, shot.X) < Gates[0].X || Math.Min(oldX, shot.X) > Gates[^1].X) return false;
+        if (Gates.Count == 0 || Math.Max(oldX, shot.X) < Gates[0].X || Math.Min(oldX, shot.X) > Gates[^1].X) return false;
         for (var index = 0; index < Gates.Count; index++)
         {
             var gate = Gates[shot.FromPlayer ? index : Gates.Count - 1 - index];
-            if (gate.Destroyed || !shot.Crosses(oldX, gate.X) ||
-                Math.Abs(shot.HeightAt(oldX, oldY, gate.X) - gate.Y(CombatTime)) > gate.Radius + shot.Radius) continue;
+            if (gate.Destroyed || !shot.Crosses(oldX, gate.X)) continue;
+            var crossing = (gate.X - oldX) / (shot.X - oldX);
+            var gateY = gate.Y(CombatTime - delta * (1 - crossing));
+            if (Math.Abs(shot.HeightAt(oldX, oldY, gate.X) - gateY) > gate.Radius + shot.Radius) continue;
             switch (gate.Kind)
             {
                 case GateKind.Multiply:
@@ -366,7 +393,7 @@ public sealed class Battle
                     gate.Health -= shot.Damage;
                     if (gate.Destroyed)
                     {
-                        AddEffect(EffectKind.Barricade, gate.X, gate.Y(CombatTime), 1.5f);
+                        AddEffect(EffectKind.Barricade, gate.X, gateY, 1.5f);
                         Announce("Floating barrier destroyed", true);
                     }
                     else Announce(shot.FromPlayer ? "Your shot hit the floating barrier" : "Floating barrier stopped enemy fire");
@@ -396,7 +423,7 @@ public sealed class Battle
                     break;
                 case Treasure cargo when cargo.Health <= 0:
                     Loot += cargo.Gold;
-                    Announce($"+{cargo.Gold} doubloons recovered", true);
+                    Announce($"+{cargo.Gold} Doubloons recovered", true);
                     break;
             }
             return true;

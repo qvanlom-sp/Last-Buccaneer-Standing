@@ -1,21 +1,27 @@
-import { playEffects, playTaxSound } from "./battle-audio.js";
+import { playEffects, playRevoltSound, playTaxSound } from "./battle-audio.js";
 
 const saveKey = `blackwake:campaign:atlantic:${new URL(".", import.meta.url).pathname}`;
 
-export function load() {
-    return localStorage.getItem(saveKey);
+function campaignKey(captainId) {
+    if (!captainId) throw new Error("Sign in to load a campaign.");
+    return saveKey + "supabase:" + captainId;
 }
 
-export function save(json) {
-    localStorage.setItem(saveKey, json);
+export function load(captainId) {
+    return localStorage.getItem(campaignKey(captainId));
+}
+
+export function save(json, captainId) {
+    localStorage.setItem(campaignKey(captainId), json);
 }
 
 export function crewDeparture(walkPlank) {
     playEffects([walkPlank ? "plank" : "honor"]);
 }
 
-export function taxCollected() {
-    void playTaxSound();
+export function taxCollected(revolt) {
+    if (revolt) void playRevoltSound();
+    else void playTaxSound();
 }
 
 export function showPortShop(dialog, dotnet) {

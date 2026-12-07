@@ -230,12 +230,12 @@ p { color: var(--muted); }
 .tax-policy-heading > strong { font-size: 1.17rem; }
 .tax-policy input { width: 100%; }
 .tax-port-status { display: flex; flex-wrap: wrap; gap: .2rem .7rem; min-height: 1.25rem; font-size: .78rem; }
-.tax-unclaimed { border-style: dashed; }
-.tax-unclaimed .tax-policy-heading strong { color: var(--muted); }
-.tax-unclaimed input { opacity: .5; }
+.tax-last-payment { flex-basis: 100%; }
+.tax-last-payment strong { margin-inline-start: .2rem; color: var(--gold); }
 .ship-readout { display: flex; flex-wrap: wrap; gap: .35rem 1.1rem; padding: 0 1.15rem .9rem; color: var(--muted); }
 .ship-readout b { color: var(--teal); }
 .deck-plan { padding: .85rem 1.15rem; background: #0c2831; }
+.deck-toolbar { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .75rem; }
 .deck-controls { display: flex; flex-wrap: wrap; gap: .5rem; }
 .deck-tab[aria-pressed="true"] { color: var(--gold); border-color: #aa8452; }
 .ship-grid { display: block; width: 100%; max-height: 25rem; margin: 0 auto; }
@@ -262,7 +262,7 @@ p { color: var(--muted); }
 .grid-labels .starboard { fill: var(--gold); }
 .side-leader { fill: none; stroke: #9ab8b6; stroke-opacity: .47; stroke-dasharray: 4 5; }
 .side-leader.starboard { stroke: var(--gold); }
-.layout-instructions { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem .7rem; margin-top: .65rem; font-size: .94rem; }
+.layout-instructions { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem .7rem; font-size: .87rem; }
 .layout-instructions .text-button { padding: 0; }
 .mount-note, .crew-count { color: var(--muted); font-size: .91rem; }
 .mount-note { margin-top: .65rem; }
@@ -329,8 +329,13 @@ p { color: var(--muted); }
 .shop-row .button { min-width: 3.45rem; color: var(--gold); }
 .level { color: var(--teal); font-size: .8rem; margin-left: .25rem; }
 .battle-panel { width: min(100%, 1080px); margin: 0 auto; }
-.battle-status { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 1rem; padding: 0 1.15rem .55rem; }
-.battle-status > div:last-child { text-align: right; }
+.battle-status { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: .7rem; padding: .55rem .9rem; }
+.hull-label { display: flex; justify-content: space-between; align-items: baseline; gap: .1rem .55rem; flex-wrap: wrap; }
+.hull-label strong { overflow-wrap: anywhere; }
+.hull-label span { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.battle-clock { min-width: 3.25rem; text-align: center; color: var(--gold); font-variant-numeric: tabular-nums; }
+.battle-clock strong { font-size: 1.2rem; }
+.battle-clock small { display: block; white-space: nowrap; }
 .hull-status { --hull-fill: #68e8ce; --hull-highlight: #c2fff1; }
 .hull-status.hostile { --hull-fill: #ff816a; --hull-highlight: #ffcfaa; }
 .hull-status progress {
@@ -509,7 +514,7 @@ p { color: var(--muted); }
     .dashboard { grid-template-columns: minmax(0, 1fr); }
     .chart-side { grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr)); }
 }
-@media (max-width: 1040px) {
+@media (max-width: 880px) {
     .outfit { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "equipment crew" "layout layout"; }
     .equipment-tools { grid-template-columns: repeat(auto-fit, minmax(min(100%, 173px), 1fr)); }
 }

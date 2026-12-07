@@ -70,7 +70,7 @@
                     if (!port && !Game.IsCharted(id)) continue;
                     if (tile.Encounter.Kind == EncounterKind.Water) continue;
                     var halfTax = Game.PaysHalfTax(id);
-                    var payment = controlled ? Game.GetIslandLedger(id)?.LastPayment : null;
+                    var payment = controlled ? Game.GetLatestDailyPayment(id) : null;
                     var label = tile.Encounter.Name + (revolt ? " · In revolt" : halfTax ? " · Half income while the overlord is active" : "");
                     <g @key="id" transform="translate(@tile.X @tile.Y)" class="chart-site">
                         <title>@label</title>
@@ -199,7 +199,7 @@
             <p class="port-index-status">@SeaChart.Regions[selectedRegion].Name · @PortStatus(selectedRegion)</p>
             <button class="button" @onclick="LocatePort">Locate on chart</button>
         </section>
-        @if (Game.Save.Report is { } report)
+        @if (Game.Save.Report is { } report && report.Title != IslandTaxes.RevoltTitle)
         {
             <div class="report" role="status"><strong>@report.Title</strong><span>@report.Detail</span></div>
         }
@@ -304,9 +304,9 @@
     {
         EncounterKind.Merchant => "Lightly guarded cargo. Break the chests before the raid ends.",
         EncounterKind.Fort when encounter.RevoltLevel > 0 => $"Revolt {encounter.RevoltLevel}. Defeat the reinforced batteries to restore taxes.",
-        EncounterKind.Fort => $"Land batteries guard a new basecamp. Victory pays {encounter.Reward} doubloons.",
-        EncounterKind.Overlord => $"Win to conquer this region and claim {encounter.Reward} doubloons.",
-        EncounterKind.Pirate when encounter.RebelIslandId.HasValue => $"A rebel crew from a port in revolt. Bounty {encounter.Reward} doubloons.",
-        _ => $"Bounty {encounter.Reward} doubloons."
+        EncounterKind.Fort => $"Land batteries guard a new basecamp. Victory pays {encounter.Reward} Doubloons.",
+        EncounterKind.Overlord => $"Win to conquer this region and claim {encounter.Reward} Doubloons.",
+        EncounterKind.Pirate when encounter.RebelIslandId.HasValue => $"A rebel crew from a port in revolt. Bounty {encounter.Reward} Doubloons.",
+        _ => $"Bounty {encounter.Reward} Doubloons."
     };
 }

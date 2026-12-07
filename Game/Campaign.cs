@@ -10,6 +10,7 @@ public sealed record UpgradeSpec(string Name, string Description, int Cost);
 
 public sealed class CampaignSave
 {
+    public Guid RunId { get; set; } = Guid.NewGuid();
     public int Seed { get; set; } = Random.Shared.Next();
     public int Day { get; set; } = 1;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -22,6 +23,8 @@ public sealed class CampaignSave
     public Dictionary<int, int> BossPositions { get; set; } = [];
     public int? IncomingAttack { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? LastDefeatDay { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CannonKind?[]? Layout { get; set; }
     public Loadout? Loadout { get; set; }
     public int[] Stock { get; set; } = [2, 0, 0, 0];
@@ -31,6 +34,8 @@ public sealed class CampaignSave
     public HashSet<int> SecuredRegions { get; set; } = [];
     public int CompletionPercentage { get; set; }
     public int? VictoryDay { get; set; }
+    public LeaderboardScore? VictoryScore { get; set; }
+    public List<WorthPoint> WorthHistory { get; set; } = [];
     public bool VictorySeen { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? TaxRate { get; set; }
@@ -42,6 +47,8 @@ public sealed class CampaignSave
 }
 
 [JsonSerializable(typeof(CampaignSave))]
+[JsonSerializable(typeof(LeaderboardEntry[]))]
+[JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]
 internal partial class SaveJson : JsonSerializerContext;
 
 public sealed record BattleReport(string Title, string Detail);
@@ -49,6 +56,7 @@ public sealed record BattleReport(string Title, string Detail);
 public sealed partial class Campaign
 {
     public const int MaxUpgrade = 3;
+    public const int MaxShipNameLength = 32;
     public static readonly CannonSpec[] Cannons =
     [
         new("Roundshot", "Balanced damage and reload", 30, 11, 1.12f, 310),
@@ -78,6 +86,7 @@ public sealed partial class Campaign
         for (var region = 0; region < SeaChart.Regions.Length; region++)
             RecordSecuredRegion(region);
         UpdateCampaignProgress();
+        RecordWorth();
         if (Save.Revealed.Count == 0) Reveal();
     }
 
@@ -92,6 +101,17 @@ public sealed partial class Campaign
         return Loadout.HiredCrewRatings.TryGetValue(id, out var rating) ? Shipyard.WithRating(card, rating) : card;
     }
     public ShipSpec Ship => Shipyard.GetShip(Loadout.Ship);
+    public string ShipName(ShipKind kind) => Loadout.ShipNames.GetValueOrDefault(kind) ?? Shipyard.GetShip(kind).Name;
+
+    public bool RenameShip(string name)
+    {
+        name = name.Trim();
+        if (!CanOutfit || name.Length is 0 or > MaxShipNameLength || name.Any(char.IsControl)) return false;
+        if (name == Ship.Name) Loadout.ShipNames.Remove(Ship.Kind);
+        else Loadout.ShipNames[Ship.Kind] = name;
+        return true;
+    }
+
     public bool AtBasecamp => IsBasecamp(Chart.Tiles[Save.Position]);
     public bool CanOutfit => !Save.IncomingAttack.HasValue;
     public BasecampMarket? Market => AtBasecamp ? Shipyard.GetMarket(Here) : null;
@@ -148,6 +168,10 @@ public sealed partial class Campaign
         var underway = Ships.OrderBy(ship => ship.Key).ToArray();
         var income = CollectTaxes();
         UpdateCampaignProgress();
+        if (Save.Report is { Title: IslandTaxes.RevoltTitle } revolt)
+            RecordWorth(WorthEvent.Revolt, revolt.Detail);
+        else
+            RecordWorth(WorthEvent.Daily, income > 0 ? $"Taxes collected · +{income:N0} Doubloons" : null);
         AdvanceFleet(underway);
         return income;
     }
@@ -268,6 +292,7 @@ public sealed partial class Campaign
 
         if (battle.Result == BattleResult.Defeat)
         {
+            Save.LastDefeatDay = Save.Day;
             var loss = (Save.Gold + 4) / 5;
             battle.DoubloonsLost = loss;
             // Merchant loot already recovered stays aboard, even if the raid ends in defeat.
@@ -275,12 +300,16 @@ public sealed partial class Campaign
             Save.Position = Save.BaseCamp;
             Reveal();
             Save.Report = new("Driven back to port",
-                $"Lost {loss} doubloons and regrouped {(AtBasecamp ? $"at {Here.Encounter.Name}" : "off Nassau")}."
+                $"Lost {loss} Doubloons and regrouped {(AtBasecamp ? $"at {Here.Encounter.Name}" : "off Nassau")}."
                 + (battle.Loot > 0 ? $" Recovered {battle.Loot} from the merchant." : ""));
+            RecordWorth(WorthEvent.Defeat, battle.Retreated
+                ? $"Retreated from {targetTile.Encounter.Name} · −{loss:N0} Doubloons"
+                : $"Defeated by {targetTile.Encounter.Name} · −{loss:N0} Doubloons");
             return;
         }
 
         var target = targetTile.Encounter;
+        var hadWon = Save.VictoryDay.HasValue;
         Save.Gold += target.Reward + battle.Loot;
         if (IsMobileShip(target.Kind)) Ships.Remove(targetTile.Id);
         else if (target.Kind == EncounterKind.Overlord)
@@ -299,15 +328,18 @@ public sealed partial class Campaign
             battle.MercyOffer = Save.MercyOffer = RollMercyOffer(battle, recruitmentRandom ?? Random.Shared);
         Save.Report = target.Kind switch
         {
-            EncounterKind.Merchant => new("Raid complete", $"Recovered {battle.Loot} doubloons from {target.Name}."),
-            EncounterKind.Fort when target.RevoltLevel > 0 => new("Port reclaimed", $"+{target.Reward} doubloons. {target.Name} can pay taxes again tomorrow."),
-            EncounterKind.Fort => new("Port captured", $"+{target.Reward} doubloons. {target.Name} is your new basecamp."),
+            EncounterKind.Merchant => new("Raid complete", $"Recovered {battle.Loot} Doubloons from {target.Name}."),
+            EncounterKind.Fort when target.RevoltLevel > 0 => new("Port reclaimed", $"+{target.Reward} Doubloons. {target.Name} can pay taxes again tomorrow."),
+            EncounterKind.Fort => new("Port captured", $"+{target.Reward} Doubloons. {target.Name} is your new basecamp."),
             EncounterKind.Overlord when ControlOf(targetTile.Region) == ZoneControl.Claimed =>
-                new("Region conquered", $"{SeaChart.Regions[targetTile.Region].Name} flies your flag. +{target.Reward} doubloons."),
+                new("Region conquered", $"{SeaChart.Regions[targetTile.Region].Name} flies your flag. +{target.Reward} Doubloons."),
             EncounterKind.Overlord =>
-                new("Overlord defeated", $"Capture {Chart.Tiles[Chart.Capitals[targetTile.Region]].Encounter.Name} to claim the region. +{target.Reward} doubloons."),
-            _ => new("Rival defeated", $"{target.Name} struck its colors. +{target.Reward} doubloons.")
+                new("Overlord defeated", $"Capture {Chart.Tiles[Chart.Capitals[targetTile.Region]].Encounter.Name} to claim the region. +{target.Reward} Doubloons."),
+            _ => new("Rival defeated", $"{target.Name} struck its colors. +{target.Reward} Doubloons.")
         };
+        RecordWorth(target.Kind == EncounterKind.Merchant ? WorthEvent.Raid : WorthEvent.Victory,
+            $"{Save.Report.Title} · {target.Name} · +{battle.Prize:N0} Doubloons");
+        if (!hadWon && Save.VictoryDay.HasValue) RecordWorth(WorthEvent.Victory, "Campaign won · leaderboard score locked");
     }
 
     private void Reveal()

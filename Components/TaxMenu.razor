@@ -14,38 +14,34 @@
         </div>
     </div>
 
+    @{
+        var ports = Game.TaxIslands.ToArray();
+    }
+    @if (ports.Length == 0)
+    {
+        <p>Claim a port to collect taxes.</p>
+    }
     <div class="tax-ports" aria-label="Individual port tax rates">
-        @foreach (var port in Game.Chart.Ports)
+        @foreach (var port in ports)
         {
-            var owned = Game.IsOwnedIsland(port.Id);
-            var revolting = Game.IsInRevolt(port.Id);
             var rate = Game.GetTaxRate(port.Id);
-            <div class="tax-policy @(!owned && !revolting ? "tax-unclaimed" : null)" @key="port.Id">
+            var payment = Game.GetIslandLedger(port.Id)?.LastPayment;
+            <div class="tax-policy" @key="port.Id">
                 <div class="tax-policy-heading">
                     <label for="@($"tax-rate-{port.Id}")">@port.Encounter.Name</label>
                     <strong class="gold">@($"{rate}%")</strong>
                 </div>
                 <input id="@($"tax-rate-{port.Id}")" type="range" min="0" max="@IslandTaxes.MaximumRate" step="1"
-                       value="@rate" disabled="@(!owned && !revolting)" aria-label="@($"{port.Encounter.Name} tax rate")"
+                       value="@rate" aria-label="@($"{port.Encounter.Name} tax rate")"
                        aria-valuetext="@($"{rate}%")" aria-describedby="@($"tax-status-{port.Id}")"
                        @onchange="args => ChangeRate(port.Id, args)" />
                 <p class="tax-port-status" id="@($"tax-status-{port.Id}")">
-                    @if (revolting)
+                    <span>Est. revolt risk <strong>@($"{Game.RevoltChance(port.Id)}%")</strong></span>
+                    @if (Game.PaysHalfTax(port.Id))
                     {
-                        <span class="coral">In revolt</span>
+                        <span class="gold" title="The regional overlord takes half the taxes">½ income</span>
                     }
-                    else if (!owned)
-                    {
-                        <span>Unclaimed</span>
-                    }
-                    else
-                    {
-                        <span>Est. revolt risk <strong>@($"{Game.RevoltChance(port.Id)}%")</strong></span>
-                        @if (Game.PaysHalfTax(port.Id))
-                        {
-                            <span class="gold" title="The regional overlord takes half the taxes">½ income</span>
-                        }
-                    }
+                    <span class="tax-last-payment">Last payout <strong>@(payment is { } amount ? $"{amount:N0} Doubloons" : "No payment yet")</strong></span>
                 </p>
             </div>
         }

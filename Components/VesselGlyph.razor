@@ -34,7 +34,7 @@
     @foreach (var chest in Vessel.Chests)
     {
         <g @key="chest" transform="@Position(chest)" class="chest @(chest.Health <= 0 ? "destroyed" : null)">
-            <title>@(chest.Health > 0 ? $"Treasure chest · {chest.Gold} doubloons" : "Looted treasure chest")</title>
+            <title>@(chest.Health > 0 ? $"Treasure chest · {chest.Gold} Doubloons" : "Looted treasure chest")</title>
             <image href="@(chest.Health > 0 ? "art/props/treasure-closed.png" : "art/props/treasure-open.png")"
                    x="-10" y="-10" width="20" height="20" />
             @if (chest.Health > 0)

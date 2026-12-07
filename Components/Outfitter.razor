@@ -30,9 +30,28 @@
 
     <section class="panel chart-panel layout-panel" aria-labelledby="outfitter-heading">
         <div class="panel-heading">
-            <div><p class="eyebrow">@Game.Ship.Class</p><h2 id="outfitter-heading">@Game.Ship.Name</h2></div>
+            <div class="ship-identity">
+                <p class="eyebrow">@Game.Ship.Class</p>
+                <div class="ship-name-line">
+                    <h2 id="outfitter-heading">@Game.ShipName(Game.Ship.Kind)</h2>
+                    @if (Game.CanOutfit && !renamingShip)
+                    {
+                        <button class="button" type="button" @ref="renameButton" @onclick="StartRename">Rename</button>
+                    }
+                </div>
+            </div>
             <div class="moves"><strong>@Game.MannedCannons</strong><span>manned guns</span></div>
         </div>
+        @if (renamingShip)
+        {
+            <form class="ship-rename" @onsubmit="SaveShipName" @onsubmit:preventDefault>
+                <label for="ship-name">Ship name</label>
+                <input id="ship-name" @ref="nameInput" @bind="shipNameDraft" @bind:event="oninput"
+                       maxlength="@Campaign.MaxShipNameLength" required />
+                <button class="button primary" type="submit" disabled="@string.IsNullOrWhiteSpace(shipNameDraft)">Save name</button>
+                <button class="button" type="button" @onclick="CloseRename">Cancel</button>
+            </form>
+        }
         <div class="ship-readout" aria-label="Ship stats">
             <span><b>@Game.Hull</b> hull</span><span><b>@Game.Speed</b> steering speed</span>
             <span><b>@Game.DailyMoves</b> moves / day</span>
@@ -42,23 +61,25 @@
             <button type="button" class="button" @onclick="() => crewPanel.FocusAsync().AsTask()">Crew</button>
         </div>
         <div class="deck-plan">
-            <div class="deck-controls" aria-label="Ship decks">
-                @for (var index = 0; index < Game.Ship.Decks; index++)
-                {
-                    var deck = index;
-                    <button class="button deck-tab" data-deck-tab="@deck" aria-pressed="@(selected.Deck == deck)" @onclick="() => SelectDeck(deck)">Deck @(deck + 1)</button>
-                }
-            </div>
-            <div class="layout-instructions">
-                <p role="status" tabindex="-1" @ref="layoutInstruction">@Instruction</p>
-                @if (Game.AtBasecamp)
-                {
-                    <button class="text-button" @onclick="OpenShop">Visit port shop</button>
-                }
-                @if (tool != Tool.Inspect)
-                {
-                    <button class="text-button" @onclick="CancelTool">Cancel selection</button>
-                }
+            <div class="deck-toolbar">
+                <div class="deck-controls" role="group" aria-label="Ship decks">
+                    @for (var index = 0; index < Game.Ship.Decks; index++)
+                    {
+                        var deck = index;
+                        <button class="button deck-tab" data-deck-tab="@deck" aria-pressed="@(selected.Deck == deck ? "true" : "false")" @onclick="() => SelectDeck(deck)">Deck @(deck + 1)</button>
+                    }
+                </div>
+                <div class="layout-instructions">
+                    <p role="status" tabindex="-1" @ref="layoutInstruction">@Instruction</p>
+                    @if (Game.AtBasecamp)
+                    {
+                        <button class="text-button" @onclick="OpenShop">Visit port shop</button>
+                    }
+                    @if (tool != Tool.Inspect)
+                    {
+                        <button class="text-button" @onclick="CancelTool">Cancel selection</button>
+                    }
+                </div>
             </div>
             <ShipGrid Game="Game" Selected="selected" PickingGunner="@(tool == Tool.Gunner)" OnSelect="EditCell"
                       OnMove="MoveMount" OnPreviewDeck="SelectDeck" />
@@ -77,28 +98,26 @@
                 {
                     <button class="button" @onclick="() => Change(Game.Assign(selected, null))">Unassign gunner</button>
                 }
+                @if (Game.CanOutfit && !confirmClear)
+                {
+                    <button class="button danger" disabled="@(Game.Loadout.Mounts.Count == 0)" @onclick="() => confirmClear = true">Clear layout</button>
+                }
             </div>
         </div>
-        @if (Game.CanOutfit)
+        @if (Game.CanOutfit && confirmClear)
         {
-        <div class="layout-actions">
-            @if (confirmClear)
-            {
+            <div class="layout-actions">
                 <span>Return all mounted equipment to reserve?</span>
                 <button class="button danger" @onclick="ClearLayout">Confirm clear</button>
                 <button class="button" @onclick="() => confirmClear = false">Cancel</button>
-            }
-            else
-            {
-                <button class="button danger" disabled="@(Game.Loadout.Mounts.Count == 0)" @onclick="() => confirmClear = true">Clear layout</button>
-            }
-        </div>
+            </div>
         }
     </section>
 
     <aside class="panel side-panel crew-panel" aria-labelledby="crew-heading" @ref="crewPanel" tabindex="-1">
         @{
-            var crew = Game.Loadout.Crew.Select(id => (Id: id, Mount: Game.Loadout.Mounts.Find(mount => mount.GunnerId == id))).ToArray();
+            var crew = Game.Loadout.Crew.Select(id => (Card: Game.GetPirate(id), Mount: Game.Loadout.Mounts.Find(mount => mount.GunnerId == id)))
+                .OrderByDescending(member => member.Card.Overall).ThenBy(member => member.Card.Id).ToArray();
             var assigned = crew.Count(member => member.Mount is not null);
             var visibleCrew = crew.Where(member => crewFilter == CrewFilter.All ||
                 (member.Mount is not null) == (crewFilter == CrewFilter.Assigned)).ToArray();
@@ -132,9 +151,9 @@
                     @onclick="() => FilterCrew(CrewFilter.Unassigned)">Unassigned @(crew.Length - assigned)</button>
         </div>
         <div class="crew-roster">
-            @foreach (var (id, station) in visibleCrew.Skip(page * CrewPageSize).Take(CrewPageSize))
+            @foreach (var (pirate, station) in visibleCrew.Skip(page * CrewPageSize).Take(CrewPageSize))
             {
-                var pirate = Game.GetPirate(id);
+                var id = pirate.Id;
                 var isSelected = tool == Tool.Gunner && gunner == id;
                 <PirateCardView @key="id" Card="pirate" Assigned="@(station is not null)"
                                 Status="@(station is null ? null : Station(station.Position))" Selected="isSelected"
@@ -184,7 +203,12 @@
     private DeckPosition selected = new(1, 0, 0);
     private DeckPosition moveSource;
     private bool confirmClear;
-    private const int CrewPageSize = 3;
+    private const int CrewPageSize = 4;
+    private bool renamingShip;
+    private bool focusRename;
+    private string shipNameDraft = "";
+    private ElementReference nameInput;
+    private ElementReference renameButton;
     private int crewPage;
     private CrewFilter crewFilter;
     private ElementReference equipmentPanel;
@@ -193,6 +217,32 @@
     private string? feedback;
     private string? autoAssignFeedback;
     private DeckMount? Mount => Game.MountAt(selected);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!focusRename) return;
+        focusRename = false;
+        await (renamingShip ? nameInput : renameButton).FocusAsync();
+    }
+
+    private void StartRename()
+    {
+        shipNameDraft = Game.ShipName(Game.Ship.Kind);
+        renamingShip = focusRename = true;
+    }
+
+    private void CloseRename()
+    {
+        renamingShip = false;
+        focusRename = true;
+    }
+
+    private async Task SaveShipName()
+    {
+        if (!Game.RenameShip(shipNameDraft)) return;
+        CloseRename();
+        await Changed.InvokeAsync();
+    }
     private string Instruction => feedback ?? (tool switch
     {
         Tool.Cannon => $"Choose a cell for {Campaign.Cannons[(int)cannon].Name}.",

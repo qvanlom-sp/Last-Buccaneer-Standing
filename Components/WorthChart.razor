@@ -1,0 +1,121 @@
+@using System.Globalization
+
+@{
+    var history = Game.Save.WorthHistory;
+    var max = Math.Max(100L, history.Max(point => point.Value));
+    var step = (long)Math.Pow(10, Math.Floor(Math.Log10(max)) - 1);
+    var ceiling = (max + 5 * step - 1) / (5 * step) * (5 * step);
+    var timeline = ChartTimes(history);
+    var span = Math.Max(1, timeline[^1] - timeline[0]);
+    var focused = history[Math.Clamp(selected ?? history.Count - 1, 0, history.Count - 1)];
+    var line = string.Join(" ", history.Select((point, index) => $"{X(index)},{Y(point.Value)}"));
+    string X(int index) => FormatX(timeline[index]);
+    string FormatX(double time) => (64 + (time - timeline[0]) * 668 / span).ToString("0.##", CultureInfo.InvariantCulture);
+    string Y(long value) => (249 - 209.0 * value / ceiling).ToString("0.##", CultureInfo.InvariantCulture);
+}
+
+<section class="panel worth-panel" aria-labelledby="worth-title">
+    <div class="panel-heading">
+        <div>
+            <h2 id="worth-title">Net worth</h2>
+            <p>Cash, fleet, crew, upgrades and equipment</p>
+        </div>
+        <div class="worth-balance"><strong>@Game.NetWorth.ToString("N0")</strong><span>Doubloons</span></div>
+    </div>
+    <div class="worth-content">
+        <div class="worth-plot">
+            <svg viewBox="0 0 752 290" class="worth-chart" role="group" aria-label="Net worth history in Doubloons">
+                <defs>
+                    <linearGradient id="worth-fill" x2="0" y2="100%">
+                        <stop offset="0%" stop-color="#dcb26d" stop-opacity=".38" />
+                        <stop offset="100%" stop-color="#dcb26d" stop-opacity=".02" />
+                    </linearGradient>
+                </defs>
+                @for (var tick = 0; tick <= 5; tick++)
+                {
+                    var amount = ceiling * tick / 5;
+                    var y = Y(amount);
+                    <g class="worth-axis">
+                        <path d="M64 @y H732" />
+                        <text x="55" y="@y" text-anchor="end" dominant-baseline="middle">@amount.ToString("N0")</text>
+                    </g>
+                }
+                <polygon class="worth-area" points="64,249 @line @X(history.Count - 1),249" />
+                <polyline class="worth-line" points="@line" />
+                @for (var i = 0; i < history.Count; i++)
+                {
+                    var index = i;
+                    var point = history[index];
+                    var latest = index == history.Count - 1;
+                    @if ((point.Detail is not null && point.Kind != WorthEvent.Daily) || latest)
+                    {
+                        <circle class="worth-dot @Tone(point.Kind)" cx="@X(index)" cy="@Y(point.Value)" r="5"
+                                role="button" tabindex="0" aria-label="@Describe(point)"
+                                @onclick="() => selected = index" @onkeydown="args => SelectPoint(args, index)">
+                            <title>@Describe(point)</title>
+                        </circle>
+                    }
+                }
+                <g class="worth-axis">
+                    <text x="64" y="278">Day @history[0].Day</text>
+                    @if (history[^1].Day != history[0].Day)
+                    {
+                        <g><text x="732" y="278" text-anchor="end">Day @history[^1].Day</text></g>
+                    }
+                </g>
+            </svg>
+            <p class="worth-focus" role="status"><strong>Day @focused.Day · @focused.Value.ToString("N0") Doubloons</strong> @focused.Detail</p>
+            @if (Game.Save.VictoryScore is { } victory)
+            {
+                <p class="gold">Leaderboard result locked on day @victory.Day at @victory.NetWorth.ToString("N0") Doubloons.</p>
+            }
+        </div>
+        <aside class="worth-events" aria-label="Recent campaign events">
+            <h3>Ship’s log</h3>
+            @foreach (var entry in history.Select((point, index) => (point, index))
+                .Where(entry => entry.point.Detail is not null).Reverse().Take(6))
+            {
+                <button type="button" class="worth-event @Tone(entry.point.Kind)" @onclick="() => selected = entry.index">
+                    <span>Day @entry.point.Day</span><strong>@entry.point.Detail</strong>
+                </button>
+            }
+            @if (!history.Any(point => point.Detail is not null)) { <p>Campaign events will appear here.</p> }
+        </aside>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Campaign Game { get; set; } = default!;
+    private int? selected;
+
+    private void SelectPoint(KeyboardEventArgs args, int index)
+    {
+        if (args.Key is "Enter" or " ") selected = index;
+    }
+
+    private static string Describe(WorthPoint point) => $"Day {point.Day}, {point.Value:N0} Doubloons. {point.Detail}";
+
+    private static double[] ChartTimes(IReadOnlyList<WorthPoint> history)
+    {
+        var times = new double[history.Count];
+        var start = 0;
+        while (start < history.Count)
+        {
+            var day = history[start].Day;
+            var end = start + 1;
+            while (end < history.Count && history[end].Day == day) end++;
+            // Spread same-day events into their day without making a busy day look longer.
+            for (var i = start; i < end; i++) times[i] = day + (double)(i - start) / (end - start);
+            start = end;
+        }
+        return times;
+    }
+
+    private static string Tone(WorthEvent kind) => kind switch
+    {
+        WorthEvent.Defeat or WorthEvent.Revolt => "coral",
+        WorthEvent.Raid => "gold",
+        WorthEvent.Victory => "teal",
+        _ => ""
+    };
+}

@@ -1,0 +1,49 @@
+<section class="panel leaderboard-panel" aria-labelledby="leaderboard-title">
+    <div class="panel-heading">
+        <h2 id="leaderboard-title">Leaderboard</h2>
+        <div class="captain-menu-actions">
+            <button class="button" disabled="@Loading" @onclick="Refresh">Refresh</button>
+            <button class="button" @onclick="Back">Back</button>
+        </div>
+    </div>
+    @if (SyncError is not null) { <p class="leaderboard-message coral" role="status">@SyncError</p> }
+    @if (Loading)
+    {
+        <p class="leaderboard-message" role="status">Loading captains…</p>
+    }
+    else if (Error is not null)
+    {
+        <p class="leaderboard-message" role="alert">@Error</p>
+    }
+    else if (Entries.Length == 0)
+    {
+        <p class="leaderboard-message">No captains have submitted a score yet.</p>
+    }
+    else
+    {
+        <table class="leaderboard-table">
+            <thead><tr><th scope="col">Captain</th><th scope="col">Complete</th><th scope="col">Days</th><th scope="col">Net worth</th></tr></thead>
+            <tbody>
+                @foreach (var entry in Entries)
+                {
+                    <tr @key="entry.Username" class="@(Username == entry.Username ? "current-captain" : null)">
+                        <th scope="row">@entry.Username @if (entry.Finished) { <small class="gold">Won</small> }</th>
+                        <td>@entry.Completion%</td>
+                        <td>@entry.Day.ToString("N0")</td>
+                        <td class="gold">@entry.NetWorth.ToString("N0")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</section>
+
+@code {
+    [Parameter] public LeaderboardEntry[] Entries { get; set; } = [];
+    [Parameter] public bool Loading { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public string? SyncError { get; set; }
+    [Parameter] public string? Username { get; set; }
+    [Parameter] public EventCallback Refresh { get; set; }
+    [Parameter] public EventCallback Back { get; set; }
+}

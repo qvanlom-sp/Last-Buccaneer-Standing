@@ -13,5 +13,7 @@ public sealed partial class Campaign
     {
         Save.CompletionPercentage = (PortsOwned + OverlordsDefeated) * 100 / (TotalPorts + TotalOverlords);
         if (Save.CompletionPercentage == 100) Save.VictoryDay ??= Save.Day;
+        if (Save.VictoryDay is { } day)
+            Save.VictoryScore ??= new(100, day, NetWorth, true, Save.RunId);
     }
 }
