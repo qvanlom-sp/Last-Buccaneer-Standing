@@ -1,4 +1,4 @@
-name: Deploy Last Buccaneer Standing to GitHub Pages
+name: Deploy Commodore's Rise to GitHub Pages
 
 on:
   push:

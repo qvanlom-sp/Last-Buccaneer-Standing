@@ -1,6 +1,6 @@
-# Last Buccaneer Standing
+# Commodore's Rise
 
-Last Buccaneer Standing runs its single-player campaign in Blazor WebAssembly. Supabase stores captain accounts and the shared leaderboard.
+Commodore's Rise runs its single-player campaign in Blazor WebAssembly. Supabase stores captain accounts and the shared leaderboard.
 
 ## Run locally
 
@@ -14,7 +14,7 @@ Local previews use the Supabase project configured in `wwwroot/leaderboard-confi
 
 ## Accounts and captain rankings
 
-Enter a username of 1–64 characters and a four-digit game passkey on the main menu. **Continue** signs you in or creates a captain when the name is new. Each captain’s campaign stays in the browser where it was played. The public leaderboard shares each captain’s name, completion, days, and net worth. Restarting keeps the existing entry until a new campaign wins. A new victory replaces an unfinished entry or a slower victory. For victories on the same day, higher net worth wins.
+Enter a username of 1–64 characters and a four-digit game passkey on the main menu. **Continue** signs you in or creates a captain when the name is new. Each captain’s campaign stays in the browser where it was played. The public leaderboard shares each captain’s name, completion, days, and net worth. A new campaign replaces an unfinished entry as soon as it records a higher completion percentage. A completed entry is replaced by a faster victory. For victories on the same day, higher net worth wins.
 
 **Net worth** includes Doubloons, every owned ship, mounted and reserve equipment counted once, each purchased upgrade level, and the crew aboard. Paid crew count at their hire costs. Free crew are valued at twice their Overall rating. The chart records campaign days and highlights raids, victories, defeats, retreats, and port revolts. Select a marker or log entry for details.
 
@@ -51,21 +51,27 @@ Put new audio files in `wwwroot/music/` and add their display titles and filenam
 
 ## Create the repository with GitHub Desktop
 
-1. Open GitHub Desktop and sign in. Select **File → Add local repository** and choose the **Last Buccaneer Standing** folder containing `Blackwake.csproj`. If GitHub Desktop says the folder is not a Git repository, select **Create a repository** in that dialog and verify the displayed destination points to the existing game folder.
+1. Open GitHub Desktop and sign in. Select **File → Add local repository** and choose the game folder containing `Blackwake.csproj`. If GitHub Desktop says the folder is not a Git repository, select **Create a repository** in that dialog and verify the displayed destination points to the existing game folder.
 2. Review **Changes** and commit any game files that are still uncommitted.
 3. If the repository has yet to be published, select **Publish repository**. For GitHub Pages on GitHub Free, clear **Keep this code private** only if you want the source published publicly. Select **Publish Repository**, then **Repository → View on GitHub**. [GitHub Desktop guide](https://docs.github.com/en/desktop/overview/creating-your-first-repository-using-github-desktop)
 
 ## Deploy to GitHub Pages
 
 1. In the GitHub repository, open **Settings → Pages**. Under **Build and deployment**, set **Source** to **GitHub Actions**. The required workflow is already in `.github/workflows/pages.yml`. [GitHub Pages publishing source](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
-2. Open **Actions → Deploy Last Buccaneer Standing to GitHub Pages → Run workflow**, choose the default branch, and run it. This starts a fresh run after Pages is configured.
+2. Open **Actions → Deploy Commodore's Rise to GitHub Pages → Run workflow**, choose the default branch, and run it. This starts a fresh run after Pages is configured.
 3. Once the deploy job succeeds, open its **github-pages** link. Push future commits to the default branch from GitHub Desktop to redeploy automatically.
 
 The workflow publishes the Blazor static files. Relative URLs support hosting under the repository path. [Microsoft's Blazor GitHub Pages guide](https://learn.microsoft.com/en-us/aspnet/core/blazor/host-and-deploy/webassembly/github-pages?view=aspnetcore-10.0)
 
+### Change the public play link
+
+The default GitHub Pages link includes the repository name. Renaming this repository to `commodores-rise` under **Settings → General** would give it the default address `https://qvanlom-sp.github.io/commodores-rise/` after deployment. Use **Settings → Pages** to confirm the published address. GitHub redirects the old repository link, while the old Pages URL needs its own redirect. [GitHub repository rename guide](https://docs.github.com/en/repositories/creating-and-managing-repositories/renaming-a-repository)
+
+Campaign saves are stored in the browser under the old Pages path. Before switching the public link, add a one-time migration that copies the old save into the new path’s storage for each signed-in captain. Supabase accounts and leaderboard entries already live in the same shared database.
+
 ### Enable shared accounts on the published site
 
-1. Open the project’s **SQL Editor** in Supabase and run the [leaderboard migration](supabase/migrations/20261206000000_leaderboard.sql), the [unified sign-in migration](supabase/migrations/20261206000001_unified_sign_in.sql), then the [leaderboard replays migration](supabase/migrations/20261207000000_leaderboard_replays.sql). For an existing project with accounts working, run only the replay migration.
+1. Open the project’s **SQL Editor** in Supabase and run the SQL files in [the migrations folder](supabase/migrations) in filename order. If the leaderboard replay migration is already installed, run only the [unfinished progress migration](supabase/migrations/20261208000000_leaderboard_unfinished_progress.sql).
 2. Set `projectUrl` and `publishableKey` in [leaderboard-config.json](wwwroot/leaderboard-config.json). GitHub Pages publishes this file as-is. Use the project's `sb_publishable_` key here. Keep database passwords and server-side keys out of the repository.
 3. Rerun the Pages workflow after publishing the changes. The local preview and published game both call the configured Supabase project directly.
 

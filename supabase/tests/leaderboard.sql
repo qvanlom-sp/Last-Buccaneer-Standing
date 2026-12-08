@@ -48,12 +48,20 @@ begin
     if public.buccaneer_submit_score(first_token, 50, 20, 1000, false, run) <> 401 then
         raise exception 'A superseded session must not submit a score.';
     end if;
-    if public.buccaneer_submit_score(active_token, 50, 20, 1000, false, run) <> 204
-       or public.buccaneer_submit_score(active_token, 75, 11, 1200, false, other_run) <> 204 then
+    if public.buccaneer_submit_score(active_token, 15, 20, 1000, false, run) <> 204
+       or public.buccaneer_submit_score(active_token, 10, 10, 1200, false, other_run) <> 204
+       or public.buccaneer_submit_score(active_token, 15, 11, 1200, false, other_run) <> 204 then
         raise exception 'Score submission failed.';
     end if;
-    if not exists (select 1 from public.buccaneer_leaderboard() b where b.username = name and b.day = 20) then
-        raise exception 'A replay must finish before replacing an existing score.';
+    if not exists (select 1 from public.buccaneer_leaderboard() b where b.username = name and b.completion = 15 and b.day = 20) then
+        raise exception 'A replay with equal or lower completion must preserve the unfinished score.';
+    end if;
+    if public.buccaneer_submit_score(active_token, 21, 13, 900, false, other_run) <> 204 then
+        raise exception 'Replay submission failed.';
+    end if;
+    if not exists (select 1 from public.buccaneer_leaderboard() b where b.username = name and
+        b.completion = 21 and b.day = 13 and b."netWorth" = 900 and not b.finished) then
+        raise exception 'Higher completion must replace an unfinished score across runs.';
     end if;
     if public.buccaneer_submit_score(active_token, 100, 21, 1300, true, run) <> 204
        or public.buccaneer_submit_score(active_token, 100, 20, 8000, true, run) <> 204
