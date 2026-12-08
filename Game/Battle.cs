@@ -33,6 +33,12 @@ public sealed record Gate(float X, float Center, float Amplitude, float Phase, f
 
 public sealed class Battle
 {
+    public const int ArenaWidth = 900;
+    public const int ArenaHeight = 440;
+    public const int ArenaCenterY = ArenaHeight / 2;
+    internal const int FirstSkiffY = 85;
+    internal const int SecondSkiffY = ArenaHeight - FirstSkiffY;
+
     private static readonly PirateCard SkeletonGunner = new(0, "Skeleton gunner", "", 30, 40, 0);
     private static readonly ShipSpec Skiff = new(ShipKind.Sloop, "Skeleton skiff", "Skiff", 1, 1, 1, 44, 86, 0, 0, 1);
     private const float FortWarning = .75f;
@@ -102,7 +108,7 @@ public sealed class Battle
     public float Duration => IsMerchant ? 30 : Encounter.Kind == EncounterKind.Overlord
         ? 100 + 10 * Encounter.Difficulty
         : 85 + 8 * Encounter.Difficulty;
-    public float TargetY { get; set; } = 210;
+    public float TargetY { get; set; } = ArenaCenterY;
     public int Loot { get; private set; }
     public int Prize => Loot + (Result == BattleResult.Victory ? Encounter.Reward : 0);
     public int DoubloonsLost { get; internal set; }
@@ -154,8 +160,8 @@ public sealed class Battle
         CombatTime += delta;
         if (!IsFort)
         {
-            var target = IsMerchant ? 210 + 56 * MathF.Sin(Time * .53f) :
-                210 + .34f * (Player.Y - 210) + 71 * MathF.Sin(Time * .78f);
+            var target = IsMerchant ? ArenaCenterY + 56 * MathF.Sin(Time * .53f) :
+                ArenaCenterY + .34f * (Player.Y - ArenaCenterY) + 71 * MathF.Sin(Time * .78f);
             Enemy.Steer(target, Enemy.Speed * (IsMerchant ? .34f : .48f) * delta);
         }
 
@@ -295,7 +301,7 @@ public sealed class Battle
             var radius = Roll(17, 44);
             var amplitude = Roll(18, 78);
             var margin = radius + amplitude + 8;
-            gates[index] = new(x, Roll(margin, 420 - margin), amplitude, Roll(0, MathF.Tau),
+            gates[index] = new(x, Roll(margin, ArenaHeight - margin), amplitude, Roll(0, MathF.Tau),
                 Roll(.42f, 1.32f), kind, radius, width, factor);
         }
         return gates;
@@ -331,7 +337,7 @@ public sealed class Battle
             var vessel = new CombatVessel(Skiff, Skiff.Hull + 14 * HazardLevel, Skiff.Speed + 8 * HazardLevel, false,
                 [new(new(0, 0, 0), HazardLevel >= 2 ? CannonKind.Rapid : CannonKind.Roundshot, GunnerId: 0)],
                 _ => gunner, 650 + 55 * index);
-            vessel.Steer(index == 0 ? 85 : 335, 420);
+            vessel.Steer(index == 0 ? FirstSkiffY : SecondSkiffY, ArenaHeight);
             vessel.Guns[0].Cooldown = 1 + index * .45f;
             reinforcements.Add(vessel);
             AddEffect(EffectKind.Skeletons, vessel.CenterX, vessel.Y, 1);
@@ -366,12 +372,12 @@ public sealed class Battle
             }
 
             var passedTarget = shot.Crosses(oldX, target.HullImpactX);
-            if (!passedTarget && shot.Y is >= 0 and <= 420) continue;
+            if (!passedTarget && shot.Y is >= 0 and <= ArenaHeight) continue;
             var x = passedTarget ? target.HullImpactX : shot.X;
             var y = passedTarget ? shot.HeightAt(oldX, oldY, x) : shot.Y;
-            if (y is < 0 or > 420)
+            if (y is < 0 or > ArenaHeight)
             {
-                y = Math.Clamp(y, 0, 420);
+                y = Math.Clamp(y, 0, ArenaHeight);
                 x = oldX + (shot.X - oldX) * ((y - oldY) / (shot.Y - oldY));
             }
             if (IsFort && shot.FromPlayer) x = Math.Min(x, target.RailX - 38);

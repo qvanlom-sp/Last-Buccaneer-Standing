@@ -47,59 +47,61 @@ else
             <progress value="@Fight.Enemy.Hull" max="@Fight.Enemy.MaxHull" aria-label="@($"{Fight.Encounter.Name} {(Fight.IsFort ? "fort health" : "hull")}")"></progress>
         </div>
     </div>
-    <div class="arena">
-        <svg @ref="arena" viewBox="0 0 900 420" class="battlefield @(paused ? "battle-paused" : null) @(paused || Finished ? "water-paused" : null)" aria-label="Cannon battle. Click to steer to a height.">
-            <BattleWater Coastal="Fight.IsFort" />
-            @if (Math.Abs(Fight.TargetY - Fight.Player.Y) > 6)
-            {
-                <path d="@FormattableString.Invariant($"M 24 {Fight.TargetY} h 109")" stroke="#f0b859" stroke-opacity=".65" stroke-dasharray="4 7" />
-            }
-            @foreach (var gate in Fight.Gates)
-            {
-                if (gate.Destroyed) continue;
-                <g class="gate @gate.Kind.ToString().ToLowerInvariant()" transform="@Translate(gate.X, gate.Y(Fight.CombatTime))">
-                    <rect x="@Number(-gate.Width / 2)" y="@Number(-gate.Radius)" width="@Number(gate.Width)" height="@Number(gate.Radius * 2)" rx="8" />
-                    <path class="gate-rail" d="@FormattableString.Invariant($"M{-gate.Width / 2 + 4:0.##},{-gate.Radius + 8:0.##}v{gate.Radius * 2 - 16:0.##} M{gate.Width / 2 - 4:0.##},{-gate.Radius + 8:0.##}v{gate.Radius * 2 - 16:0.##}")" />
-                    <circle class="gate-rivet" cy="@Number(-gate.Radius + 5)" r="1.65" />
-                    <circle class="gate-rivet" cy="@Number(gate.Radius - 5)" r="1.65" />
-                    <text y="4" text-anchor="middle">@GateLabel(gate)</text>
-                </g>
-            }
-            @if (Fight.IsFort && Fight.Hazard is null && !Finished)
-            {
-                @foreach (var gun in Fight.Enemy.Guns)
+    <div class="battle-stage" style="--arena-width:@Battle.ArenaWidth; --arena-height:@Battle.ArenaHeight">
+        <div class="arena">
+            <svg @ref="arena" viewBox="0 0 @Battle.ArenaWidth @Battle.ArenaHeight" class="battlefield @(paused ? "battle-paused" : null) @(paused || Finished ? "water-paused" : null)" aria-label="Cannon battle. Click to steer to a height.">
+                <BattleWater Coastal="Fight.IsFort" />
+                @if (Math.Abs(Fight.TargetY - Fight.Player.Y) > 6)
                 {
-                    if (!gun.CanFire || !gun.LockedDrift.HasValue) continue;
-                    var targetY = Number(Fight.FortAimAtPlayerRail(gun));
-                    <line class="fort-aim" x1="@Number(gun.X)" y1="@Number(Fight.Enemy.Y + gun.Lane)"
-                          x2="@Number(Fight.Player.RailX)" y2="@targetY" />
-                    <circle class="fort-aim-mark" cx="@Number(Fight.Player.RailX)" cy="@targetY" r="8" />
+                    <path d="@FormattableString.Invariant($"M 24 {Fight.TargetY} h 109")" stroke="#f0b859" stroke-opacity=".65" stroke-dasharray="4 7" />
                 }
-            }
-            <VesselGlyph Vessel="Fight.Player" />
-            <VesselGlyph Vessel="Fight.Enemy" Fort="Fight.IsFort" Merchant="Fight.IsMerchant" />
-            @foreach (var skiff in Fight.Reinforcements)
+                @foreach (var gate in Fight.Gates)
+                {
+                    if (gate.Destroyed) continue;
+                    <g class="gate @gate.Kind.ToString().ToLowerInvariant()" transform="@Translate(gate.X, gate.Y(Fight.CombatTime))">
+                        <rect x="@Number(-gate.Width / 2)" y="@Number(-gate.Radius)" width="@Number(gate.Width)" height="@Number(gate.Radius * 2)" rx="8" />
+                        <path class="gate-rail" d="@FormattableString.Invariant($"M{-gate.Width / 2 + 4:0.##},{-gate.Radius + 8:0.##}v{gate.Radius * 2 - 16:0.##} M{gate.Width / 2 - 4:0.##},{-gate.Radius + 8:0.##}v{gate.Radius * 2 - 16:0.##}")" />
+                        <circle class="gate-rivet" cy="@Number(-gate.Radius + 5)" r="1.65" />
+                        <circle class="gate-rivet" cy="@Number(gate.Radius - 5)" r="1.65" />
+                        <text y="4" text-anchor="middle">@GateLabel(gate)</text>
+                    </g>
+                }
+                @if (Fight.IsFort && Fight.Hazard is null && !Finished)
+                {
+                    @foreach (var gun in Fight.Enemy.Guns)
+                    {
+                        if (!gun.CanFire || !gun.LockedDrift.HasValue) continue;
+                        var targetY = Number(Fight.FortAimAtPlayerRail(gun));
+                        <line class="fort-aim" x1="@Number(gun.X)" y1="@Number(Fight.Enemy.Y + gun.Lane)"
+                              x2="@Number(Fight.Player.RailX)" y2="@targetY" />
+                        <circle class="fort-aim-mark" cx="@Number(Fight.Player.RailX)" cy="@targetY" r="8" />
+                    }
+                }
+                <VesselGlyph Vessel="Fight.Player" />
+                <VesselGlyph Vessel="Fight.Enemy" Fort="Fight.IsFort" Merchant="Fight.IsMerchant" />
+                @foreach (var skiff in Fight.Reinforcements)
+                {
+                    <VesselGlyph @key="skiff" Vessel="skiff" />
+                }
+                @foreach (var shot in Fight.Shots)
+                {
+                    <g @key="shot.Id" class="shot @(shot.FromPlayer ? "outgoing" : "incoming") @(shot.Burning ? "burning" : null)">
+                        <line class="shot-trail" x1="@Number(shot.X - shot.Speed * .055f)" y1="@Number(shot.Y - shot.Drift * .055f)"
+                              x2="@Number(shot.X)" y2="@Number(shot.Y)" />
+                        <circle cx="@Number(shot.X)" cy="@Number(shot.Y)" r="@Number(shot.Radius)" />
+                    </g>
+                }
+                <BattleEffects Fight="Fight" />
+            </svg>
+            @if (!Finished && paused)
             {
-                <VesselGlyph @key="skiff" Vessel="skiff" />
+                <div class="pause-overlay"><button class="button primary" @onclick="TogglePause">Resume battle</button></div>
             }
-            @foreach (var shot in Fight.Shots)
+            else if (Fight.Hazard is { } hazard)
             {
-                <g @key="shot.Id" class="shot @(shot.FromPlayer ? "outgoing" : "incoming") @(shot.Burning ? "burning" : null)">
-                    <line class="shot-trail" x1="@Number(shot.X - shot.Speed * .055f)" y1="@Number(shot.Y - shot.Drift * .055f)"
-                          x2="@Number(shot.X)" y2="@Number(shot.Y)" />
-                    <circle cx="@Number(shot.X)" cy="@Number(shot.Y)" r="@Number(shot.Radius)" />
-                </g>
+                <div class="hazard-banner" role="status"><strong>@hazard.Name</strong><span>@hazard.Hint</span></div>
             }
-            <BattleEffects Fight="Fight" />
-        </svg>
-        @if (!Finished && paused)
-        {
-            <div class="pause-overlay"><button class="button primary" @onclick="TogglePause">Resume battle</button></div>
-        }
-        else if (Fight.Hazard is { } hazard)
-        {
-            <div class="hazard-banner" role="status"><strong>@hazard.Name</strong><span>@hazard.Hint</span></div>
-        }
+        </div>
     </div>
     <div class="battle-controls">
         <div class="steering">

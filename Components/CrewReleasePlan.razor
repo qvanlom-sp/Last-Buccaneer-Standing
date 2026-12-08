@@ -1,7 +1,7 @@
 <fieldset class="crew-release-plan" aria-describedby="release-instructions">
-    <legend>Release crew for @Ship.Name</legend>
+    <legend>Release crew for the @Ship.Class</legend>
     <p id="release-instructions" tabindex="-1" @ref="instructions">
-        The @Ship.Class holds @Ship.CrewCapacity crew. Choose @Required to release with honor before switching.
+        Crew capacity is @Ship.CrewCapacity. Choose @Required to release with honor before switching.
     </p>
     <div class="crew-release-list">
         @foreach (var id in Game.Loadout.Crew)

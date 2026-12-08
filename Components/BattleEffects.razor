@@ -50,8 +50,8 @@
         }
         @if (hazard.Kind == HazardKind.Skeletons)
         {
-            <circle class="skeleton-wake" cx="650" cy="85" r="26" />
-            <circle class="skeleton-wake" cx="705" cy="335" r="26" />
+            <circle class="skeleton-wake" cx="650" cy="@Battle.FirstSkiffY" r="26" />
+            <circle class="skeleton-wake" cx="705" cy="@Battle.SecondSkiffY" r="26" />
         }
     }
     @if (Fight.Poisoned)

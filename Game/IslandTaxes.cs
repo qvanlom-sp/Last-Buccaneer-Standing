@@ -144,11 +144,11 @@ public sealed partial class Campaign
         // Each island can support one rebel crew. A later revolt replaces any crew still at large.
         var priorCrew = Ships.FirstOrDefault(pair => pair.Value.RebelIslandId == island.Id);
         if (priorCrew.Value is not null) Ships.Remove(priorCrew.Key);
-        var harbor = Chart.WaterTiles.Where(IsFreeSea)
+        var rebelTile = PatrolPosition(island.Id) ?? Chart.WaterTiles.Where(IsFreeSea)
             .MinBy(id => SeaChart.Distance(id, island.Id));
-        Ships.Add(harbor, RebelCrew(island, ledger));
+        Ships[rebelTile] = RebelCrew(island, ledger);
         Save.Revealed.RemoveWhere(id => id != Save.Position &&
-            (SeaChart.Distance(id, island.Id) <= 3 || id == harbor));
+            (SeaChart.Distance(id, island.Id) <= 3 || id == rebelTile));
     }
 
     private void RefreshBasecamp()
@@ -168,6 +168,9 @@ public sealed partial class Campaign
         foreach (var (id, ship) in Ships.Where(pair => pair.Value.RebelIslandId is { } port &&
             Chart.Tiles[port].Encounter.Kind != EncounterKind.Fort).ToArray())
             Ships[id] = ship with { RebelIslandId = null };
+        foreach (var (id, ship) in Ships.Where(pair => pair.Value.PatrolPortId is { } port &&
+            (!IsOwnedIsland(port) || HasActiveOverlord(Chart.Tiles[port].Region))).ToArray())
+            Ships.Remove(id);
         RefreshBasecamp();
     }
 }

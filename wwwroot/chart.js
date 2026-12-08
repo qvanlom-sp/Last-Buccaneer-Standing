@@ -16,7 +16,8 @@ export function connect(host) {
         return width && height ? height / width : .7;
     };
     let ratio = visibleRatio();
-    const fullWidth = () => Math.max(worldWidth, worldHeight / ratio);
+    const chartMargin = Math.min(worldWidth, worldHeight) / 18;
+    const fullWidth = () => Math.max(worldWidth + chartMargin * 2, (worldHeight + chartMargin * 2) / ratio);
     const localWidth = 650;
     const regionWidth = 1120;
     const minimumWidth = 245;
@@ -27,21 +28,29 @@ export function connect(host) {
     let blockClick = false;
     let previewed;
 
+    function limitPan(start, span, worldSize) {
+        return span >= worldSize + chartMargin * 2
+            ? (worldSize - span) / 2
+            : Math.max(-chartMargin, Math.min(worldSize + chartMargin - span, start));
+    }
+
     function setView(x, y, width) {
         const height = width * ratio;
         view = {
-            x: width >= worldWidth ? (worldWidth - width) / 2 : Math.max(0, Math.min(worldWidth - width, x)),
-            y: height >= worldHeight ? (worldHeight - height) / 2 : Math.max(0, Math.min(worldHeight - height, y)),
+            x: limitPan(x, width, worldWidth),
+            y: limitPan(y, height, worldHeight),
             width,
             height
         };
         svg.setAttribute("viewBox", `${view.x} ${view.y} ${width} ${height}`);
         host.toggleAttribute("data-world-view", width >= fullWidth() * .95);
         host.toggleAttribute("data-region-view", width >= regionWidth);
-        minimap.setAttribute("x", Math.max(0, view.x));
-        minimap.setAttribute("y", Math.max(0, view.y));
-        minimap.setAttribute("width", Math.min(width, worldWidth));
-        minimap.setAttribute("height", Math.min(height, worldHeight));
+        const mapLeft = Math.max(0, view.x);
+        const mapTop = Math.max(0, view.y);
+        minimap.setAttribute("x", mapLeft);
+        minimap.setAttribute("y", mapTop);
+        minimap.setAttribute("width", Math.min(worldWidth, view.x + width) - mapLeft);
+        minimap.setAttribute("height", Math.min(worldHeight, view.y + height) - mapTop);
     }
 
     function zoom(factor, x = .5, y = .5) {

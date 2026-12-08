@@ -133,30 +133,21 @@ public sealed partial class Campaign
         if (roll >= 65)
             return QueueMysteryAmbush(MysterySite.Wreckers, "The lantern was bait. The wreckers attack under a lightning storm.");
 
-        var origin = Save.Position;
-        var routes = new VoyageRoutes(origin);
-        var queue = new Queue<int>();
-        queue.Enqueue(origin);
-        while (queue.TryDequeue(out var id))
+        var port = Chart.Ports.Where(port => !Save.Revealed.Contains(port.Id) &&
+                !IsOwnedIsland(port.Id) && !IsInRevolt(port.Id))
+            .MinBy(port => SeaChart.Distance(Save.Position, port.Id));
+        if (port is null)
         {
-            if (Chart.Tiles[id].Encounter.Kind == EncounterKind.Fort && !IsOwnedIsland(id))
-            {
-                var port = Chart.Tiles[id].Encounter.Name;
-                foreach (var leg in routes.To(id).Take(14))
-                {
-                    Save.Revealed.Add(leg);
-                    Save.Revealed.UnionWith(Chart.Neighbors(leg));
-                }
-                return new("The pilot’s lantern", $"A pilot charted hidden waters toward {port}. Your ship stayed where it was.", true);
-            }
-
-            var cost = routes.CostTo(id) + 1;
-            foreach (var next in Chart.Neighbors(id))
-                if (routes.Legs.TryAdd(next, (id, cost))) queue.Enqueue(next);
+            Save.Gold += 100;
+            return new("The pilot’s lantern", "You’ve already explored every port. The pilot gives you 100 Doubloons.", true);
         }
 
-        Save.Gold += 40;
-        return new("The pilot’s lantern", "The pilot had no new ports to show you and shared 40 Doubloons instead.", true);
+        const int reach = 6;
+        for (var row = Math.Max(0, port.Row - reach); row <= Math.Min(SeaChart.Rows - 1, port.Row + reach); row++)
+        for (var column = Math.Max(0, port.Column - reach); column <= Math.Min(SeaChart.Columns - 1, port.Column + reach); column++)
+            Save.Revealed.Add(row * SeaChart.Columns + column);
+
+        return new("The pilot’s lantern", $"A pilot shared a chart of {port.Encounter.Name} and the area six tiles in every direction.", true);
     }
 
     private MysteryOutcome SearchCache(int roll, Random random)

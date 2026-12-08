@@ -65,14 +65,9 @@ p { color: var(--muted); }
 .audio-settings-panel label { display: grid; gap: .3rem; font-size: .9rem; }
 .audio-settings-panel input { width: 100%; accent-color: var(--teal); }
 .audio-settings-panel button { justify-self: start; }
-.brand { gap: .85rem; }
-.brand h1 { color: var(--gold); font-size: clamp(1.8rem, 4vw, 2.8rem); letter-spacing: -.035em; }
-.brand p, .eyebrow, .metrics span, .moves span {
+.brand { min-width: 0; }
+.eyebrow, .metrics span, .moves span {
     color: var(--muted); font-size: .78rem; line-height: 1.2; font-weight: 650; letter-spacing: .095em; text-transform: uppercase;
-}
-.brand-mark {
-    display: grid; place-items: center; width: 3rem; height: 3rem; border: 1px solid #725a37;
-    border-radius: 12px; color: var(--gold); background: #2b2922; font-size: 1.5rem;
 }
 .metrics { gap: 1.15rem; }
 .metrics div { min-width: 4rem; padding-left: 1rem; border-left: 1px solid var(--line); }
@@ -351,11 +346,12 @@ p { color: var(--muted); }
 .hull-status progress::-moz-progress-bar {
     border-radius: .12rem; background: linear-gradient(var(--hull-highlight), var(--hull-fill) 55%);
 }
-.arena { position: relative; background: #102f3e; }
-.battlefield { display: block; width: 100%; cursor: crosshair; touch-action: manipulation; }
+.battle-stage { display: grid; place-items: center; min-height: 0; }
+.arena { position: relative; width: 100%; aspect-ratio: var(--arena-width) / var(--arena-height); overflow: hidden; }
+.battlefield { display: block; width: 100%; height: 100%; overflow: hidden; cursor: crosshair; touch-action: manipulation; }
 .battle-water, .ship-wake { pointer-events: none; }
 .battle-ocean-texture { animation: ocean-current 16s linear infinite; }
-@keyframes ocean-current { to { transform: translateY(840px); } }
+@keyframes ocean-current { to { transform: translateY(var(--ocean-period)); } }
 .coastal-water { animation: coastal-swell 7s ease-in-out infinite alternate; }
 @keyframes coastal-swell {
     from { transform: translate(-5px, -2px); }

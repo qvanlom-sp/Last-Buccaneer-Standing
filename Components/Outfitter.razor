@@ -6,20 +6,20 @@
             {
                 var spec = Campaign.Cannons[(int)kind];
                 var available = Game.Available(kind);
-                <button class="equipment-tool" aria-pressed="@(tool == Tool.Cannon && cannon == kind)"
+                <button class="equipment-tool" aria-pressed="@(tool == Tool.Cannon && cannon == kind ? "true" : "false")"
                         aria-label="Place @spec.Name" disabled="@(!Game.CanOutfit || available <= 0)" @onclick="() => PickCannon(kind)">
                     <EquipmentIcon Cannon="kind" />
                     <span><strong>@spec.Name</strong><small>@available in reserve</small></span>
                 </button>
             }
-            <button class="equipment-tool" aria-pressed="@(tool == Tool.Barricade)" aria-label="Place barricade"
+            <button class="equipment-tool" aria-pressed="@(tool == Tool.Barricade ? "true" : "false")" aria-label="Place barricade"
                     disabled="@(!Game.CanOutfit || Game.AvailableBarricades <= 0)" @onclick="() => PickTool(Tool.Barricade)">
                 <EquipmentIcon Barricade="true" />
                 <span><strong>Barricade</strong><small>@Game.AvailableBarricades in reserve</small></span>
             </button>
             @if (Game.CanOutfit)
             {
-                <button class="equipment-tool" aria-pressed="@(tool == Tool.Remove)" disabled="@(Game.Loadout.Mounts.Count == 0)"
+                <button class="equipment-tool" aria-pressed="@(tool == Tool.Remove ? "true" : "false")" disabled="@(Game.Loadout.Mounts.Count == 0)"
                         @onclick="() => PickTool(Tool.Remove)">
                     <EquipmentIcon />
                     <strong>Remove equipment</strong>

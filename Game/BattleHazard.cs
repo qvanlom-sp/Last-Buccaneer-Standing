@@ -91,7 +91,7 @@ public sealed class BattleHazard
         {
             // Barrels spread across nearby lanes while the other hazards target the ship's current lane.
             var offset = Kind == HazardKind.Barrels ? (warnings.Count % 3 - 1) * (48 + 3 * intensity) : 0;
-            warnings.Add(new(warnings.Count, Math.Clamp(player.Y + offset, 20, 400), radius, now + warningTime));
+            warnings.Add(new(warnings.Count, Math.Clamp(player.Y + offset, 20, Battle.ArenaHeight - 20), radius, now + warningTime));
             nextWarning = now + interval;
         }
 

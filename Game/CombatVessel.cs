@@ -82,8 +82,8 @@ public sealed class CombatVessel
     public float CenterX { get; }
     public float HullImpactX { get; }
     public float MinY => Radius + 6;
-    public float MaxY => 420 - MinY;
-    public float Y { get; private set; } = 210;
+    public float MaxY => Battle.ArenaHeight - MinY;
+    public float Y { get; private set; } = Battle.ArenaCenterY;
     public float Hull { get; private set; }
     public int MaxHull { get; }
     public int Speed { get; }

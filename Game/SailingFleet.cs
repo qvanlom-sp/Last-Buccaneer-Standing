@@ -4,6 +4,7 @@ public sealed partial class Campaign
 {
     private const int PursuitRange = 4;
     private const int EvasionRange = 2;
+    private const int PatrolRange = 3;
     private static readonly string[] TraderNames =
         ["The Silk Road", "The Silver Kestrel", "The Mossy Crown", "The Brass Lantern", "The Juniper Star", "The Coral Duchess"];
     private static readonly string[] RaiderNames =
@@ -20,6 +21,28 @@ public sealed partial class Campaign
     }
 
     private int BossPosition(int region) => Save.BossPositions.GetValueOrDefault(region, Chart.Bosses[region]);
+
+    private int? PatrolPosition(int port) =>
+        Ships.Where(pair => pair.Value.PatrolPortId == port).Select(pair => (int?)pair.Key).FirstOrDefault();
+
+    private void EnsurePortPatrol(int region)
+    {
+        var port = Chart.Capitals[region];
+        if (ControlOf(region) != ZoneControl.Claimed || PatrolPosition(port).HasValue) return;
+
+        var position = Chart.CoastalWaters(port, PatrolRange)
+            .Where(leg => leg.Steps > 0 && Chart.Tiles[leg.Id].Region == region && IsFreeSea(leg.Id))
+            .Select(leg => leg.Id).FirstOrDefault(-1);
+        if (position >= 0)
+            Ships.Add(position, new(EncounterKind.Patrol, $"{SeaChart.Regions[region].Port} patrol", 0, 0, PatrolPortId: port));
+    }
+
+    private void AdvancePatrol(int position, Encounter patrol, int port, Random random)
+    {
+        var options = Chart.Neighbors(position).Where(id => Chart.Tiles[id].Region == Chart.Tiles[port].Region &&
+            SeaChart.Distance(id, port) <= PatrolRange && IsFreeSea(id)).ToArray();
+        if (options.Length > 0) MoveShip(position, options[random.Next(options.Length)], patrol);
+    }
 
     private void ReactToPlayer()
     {
@@ -105,6 +128,11 @@ public sealed partial class Campaign
         {
             // Revolt crews created during tax collection stay by their port on their first day.
             if (!Ships.TryGetValue(position, out var current) || !ReferenceEquals(current, ship)) continue;
+            if (ship.PatrolPortId is { } port)
+            {
+                AdvancePatrol(position, ship, port, random);
+                continue;
+            }
             var distance = SeaChart.Distance(position, Save.Position);
             if (distance <= (ship.Kind == EncounterKind.Merchant ? EvasionRange : PursuitRange)) continue;
             var options = Chart.Neighbors(position).Where(IsFreeSea).ToArray();
@@ -114,6 +142,7 @@ public sealed partial class Campaign
         ReactToPlayer();
         SpawnShip(EncounterKind.Merchant, 55, SeaChart.Regions.Length * 3, TraderNames, random);
         SpawnShip(EncounterKind.Pirate, 35, SeaChart.Regions.Length + 8, RaiderNames, random);
+        for (var region = 0; region < SeaChart.Regions.Length; region++) EnsurePortPatrol(region);
     }
 
     private void MoveShip(int position, int next, Encounter ship)

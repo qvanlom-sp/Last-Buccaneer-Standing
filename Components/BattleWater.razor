@@ -1,9 +1,4 @@
 <defs>
-    <pattern id="battle-sea-current" width="900" height="840" patternUnits="userSpaceOnUse">
-        <image id="battle-sea-tile" href="art/surfaces/battle-ocean.jpg" width="900" height="420"
-               preserveAspectRatio="xMidYMid slice" />
-        <use href="#battle-sea-tile" transform="translate(0 840) scale(1 -1)" />
-    </pattern>
     <radialGradient id="battle-sea-shade" cx="50%" cy="46%" r="70%">
         <stop offset="0%" stop-color="#071923" stop-opacity=".07" />
         <stop offset="100%" stop-color="#061721" stop-opacity=".55" />
@@ -17,18 +12,29 @@
     @if (Coastal)
     {
         <image class="coastal-water" href="art/surfaces/battle-ocean.jpg"
-               x="-14" y="-10" width="928" height="440" preserveAspectRatio="xMidYMid slice" />
-        <rect width="900" height="420" fill="url(#siege-shallows)" />
-        <image href="art/surfaces/siege-coast.png" x="664" y="-14" width="310" height="448"
+               x="-14" y="-10" width="@(Battle.ArenaWidth + 28)" height="@(Battle.ArenaHeight + 20)" preserveAspectRatio="xMidYMid slice" />
+        <rect width="@Battle.ArenaWidth" height="@Battle.ArenaHeight" fill="url(#siege-shallows)" />
+        <image href="art/surfaces/siege-coast.png" x="664" y="-14" width="310" height="@(Battle.ArenaHeight + 28)"
                preserveAspectRatio="none" />
     }
     else
     {
-        <rect class="battle-ocean-texture" y="-840" width="900" height="1260" fill="url(#battle-sea-current)" />
-        <rect width="900" height="420" fill="url(#battle-sea-shade)" />
+        @* Two panels above the viewport feed the downward current. The mirrored panel
+           joins matching edges, and the overlap covers fractional pixels while scaling. *@
+        <g class="battle-ocean-texture" style="--ocean-period:@(Battle.ArenaHeight * 2)px">
+            <image href="@OceanArt" y="@(-Battle.ArenaHeight * 2 - 1)" width="@Battle.ArenaWidth" height="@OceanTileHeight"
+                   preserveAspectRatio="xMidYMid slice" />
+            <image href="@OceanArt" y="-1" width="@Battle.ArenaWidth" height="@OceanTileHeight"
+                   preserveAspectRatio="xMidYMid slice" transform="scale(1 -1)" />
+            <image href="@OceanArt" y="-1" width="@Battle.ArenaWidth" height="@OceanTileHeight"
+                   preserveAspectRatio="xMidYMid slice" />
+        </g>
+        <rect width="@Battle.ArenaWidth" height="@Battle.ArenaHeight" fill="url(#battle-sea-shade)" />
     }
 </g>
 
 @code {
+    private const string OceanArt = "art/surfaces/battle-ocean.jpg";
+    private const int OceanTileHeight = Battle.ArenaHeight + 2;
     [Parameter] public bool Coastal { get; set; }
 }

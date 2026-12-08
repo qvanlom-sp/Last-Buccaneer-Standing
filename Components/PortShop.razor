@@ -54,9 +54,9 @@
                     var ship = Shipyard.GetShip(kind);
                     var shipName = Game.ShipName(kind);
                     <div class="shop-row" @key="kind">
-                        <div><strong>@shipName</strong><small>@ShipDetails(ship)</small></div>
+                        <div><strong>@ship.Class</strong><small>@shipName · @ShipDetails(ship)</small></div>
                         <button class="button" disabled="@(Game.Ship.Kind == kind)"
-                                aria-label="@(Game.Ship.Kind == kind ? $"Active ship {shipName}" : $"Switch to {shipName}")"
+                                aria-label="@(Game.Ship.Kind == kind ? $"Active {ship.Class}, {shipName}" : $"Switch to {ship.Class}, {shipName}")"
                                 @onclick="() => UseShip(kind, false)">@(Game.Ship.Kind == kind ? "Active" : "Switch")</button>
                     </div>
                 }
@@ -65,9 +65,9 @@
                     var ship = Shipyard.GetShip(shipMarket.Ship);
                     <h3 class="market-heading">Local shipwright</h3>
                     <div class="shop-row">
-                        <div><strong>@ship.Name</strong><small>@ShipDetails(ship)</small></div>
+                        <div><strong>@ship.Class</strong><small>@ship.Name · @ShipDetails(ship)</small></div>
                         <button class="button" disabled="@(Game.Save.Gold < ship.Cost)"
-                                @onclick="() => UseShip(ship.Kind, true)" aria-label="Buy @ship.Name for @ship.Cost Doubloons">@ship.Cost</button>
+                                @onclick="() => UseShip(ship.Kind, true)" aria-label="Buy @ship.Class for @ship.Cost Doubloons">@ship.Cost</button>
                     </div>
                 }
                 <p class="mount-note">Equipment that fits moves to the new ship. Gear outside its grid goes into reserve.
@@ -178,5 +178,5 @@
     private Task Replace(int recruitId, CrewDeparture departure) =>
         Game.Hire(recruitId, departure.PirateId) ? OnCrewDeparture.InvokeAsync(departure.WalkPlank) : Task.CompletedTask;
     private static string ShipDetails(ShipSpec ship) =>
-        $"{ship.Class} · {ship.Columns}×{ship.Rows}×{ship.Decks} grid · {ship.CrewCapacity} crew · {ship.Hull} base HP · {ship.Speed} base speed";
+        $"{ship.Columns}×{ship.Rows}×{ship.Decks} grid · {ship.CrewCapacity} crew · {ship.Hull} base HP · {ship.Speed} base speed";
 }

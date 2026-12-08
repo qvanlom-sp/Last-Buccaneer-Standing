@@ -1,9 +1,9 @@
 namespace Blackwake.Game;
 
-public enum EncounterKind { Water, Base, Merchant, Pirate, Fort, Overlord }
+public enum EncounterKind { Water, Base, Merchant, Pirate, Fort, Overlord, Patrol }
 public enum ZoneControl { Unclaimed, Overlord, Shared, Claimed }
 public sealed record Encounter(EncounterKind Kind, string Name, int Reward, int Difficulty,
-    int RevoltLevel = 0, int? RebelIslandId = null, int LastEvasionDay = 0);
+    int RevoltLevel = 0, int? RebelIslandId = null, int LastEvasionDay = 0, int? PatrolPortId = null);
 public sealed record SeaTile(int Id, int Column, int Row, int Region, Encounter Encounter)
 {
     public int X => Column * SeaChart.Cell + SeaChart.Cell / 2;
@@ -149,7 +149,7 @@ public sealed class SeaChart
         WaterTiles.Where(id => Geography[id].Region == region && Tiles[id].Encounter.Kind == EncounterKind.Water)
             .MinBy(id => Center(id).DistanceSquared(point));
 
-    private IEnumerable<(int Id, int Steps)> CoastalWaters(int harbor, int range)
+    internal IEnumerable<(int Id, int Steps)> CoastalWaters(int harbor, int range)
     {
         var seen = new HashSet<int> { harbor };
         var queue = new Queue<(int Id, int Steps)>();

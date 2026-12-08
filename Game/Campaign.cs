@@ -398,7 +398,9 @@ public sealed partial class Campaign
 
     private void RecordSecuredRegion(int region)
     {
-        if (ControlOf(region) == ZoneControl.Claimed) Save.SecuredRegions.Add(region);
+        if (ControlOf(region) != ZoneControl.Claimed) return;
+        Save.SecuredRegions.Add(region);
+        EnsurePortPatrol(region);
     }
 
     private bool PayAtBasecamp(int cost)

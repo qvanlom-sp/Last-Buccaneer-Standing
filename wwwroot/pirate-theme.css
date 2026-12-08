@@ -42,17 +42,8 @@ h1, h2, h3, .port-shop h3, .station-summary h3 {
     border-block: 1px solid #926d47; box-shadow: 0 5px 18px #0007, inset 0 0 15px #0008;
     background: linear-gradient(90deg, #37211450, #1b1713b8), var(--wood) center 46% / 600px auto;
 }
-.brand h1 {
-    color: #ffe2a9; font-size: clamp(1.7rem, 4.15vw, 3.1rem); letter-spacing: normal;
-    text-shadow: 0 2px 2px #130a05;
-}
-.brand-mark {
-    flex: 0 0 auto; width: 3.35rem; height: auto; aspect-ratio: 1; border: 2px solid #c29258;
-    border-radius: 50%; color: #ffe6b7;
-    background: radial-gradient(#2b221754, #2b2217cf), var(--brass) center / 130px;
-    box-shadow: 0 2px 7px #000a, inset 0 0 0 2px #382719, inset 0 0 0 3px #b58a55;
-}
-.brand-mark svg { width: 66%; filter: drop-shadow(0 1px 0 #140d06); }
+.brand h1 { min-width: 0; color: #ffe2a9; }
+.brand img { display: block; width: clamp(15rem, 31vw, 23rem); max-width: 100%; height: auto; }
 .music-player {
     border-color: #776454; border-radius: 6px;
     background: linear-gradient(110deg, #1c2424cf, #211f1ce6), var(--iron) center / 280px auto, var(--panel);
@@ -204,7 +195,8 @@ h1, h2, h3, .port-shop h3, .station-summary h3 {
 .chart-camera-controls svg { display: block; margin: auto; }
 .nautical-mark { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
 .nautical-mark .mark-solid { fill: currentColor; }
-.nautical-mark .mark-detail { fill: none; stroke: #364247; stroke-width: 1; }
+.nautical-mark .pirate-ensign { fill: #151a19; stroke: none; }
+.nautical-mark .pirate-skull { fill: #fff; stroke: none; }
 .nautical-mark :is(.skull-fill, .port-home) { stroke: none; }
 .merchant-color, .map-marker.merchant { color: var(--merchant-marker); }
 .port-color, .map-marker.island-marker { color: var(--port-marker); }
@@ -212,6 +204,7 @@ h1, h2, h3, .port-shop h3, .station-summary h3 {
 .your-ship-color, .sailing-marker, .minimap-ship { color: var(--ship-marker); }
 .map-marker { color: var(--gold); }
 .map-marker.pirate { color: var(--coral); }
+.patrol-color, .map-marker.patrol { color: #83f3cc; }
 .map-marker.overlord { color: #fff0db; }
 .map-marker > circle { fill: #172225; stroke: currentColor; }
 .map-marker .nautical-mark circle { fill: none; }
@@ -256,8 +249,18 @@ h1, h2, h3, .port-shop h3, .station-summary h3 {
 .crew-empty { grid-column: 1 / -1; }
 .equipment-palette, .crew-panel, .layout-instructions p { scroll-margin-top: 4.5rem; }
 .equipment-tool { background: linear-gradient(#3b342aa8, #211e19e8), var(--iron) center / 200px; }
-.equipment-tool:not(:disabled):hover, .equipment-tool[aria-pressed="true"] {
+.equipment-tool:not(:disabled):hover {
     background: linear-gradient(#574337a8, #32251ae8), var(--brass) center / 200px;
+}
+.equipment-tool[aria-pressed="true"] {
+    border-color: #ffdb8a; box-shadow: inset 0 0 0 1px #ffdb8a;
+    background: linear-gradient(115deg, #775020e6, #372717f2), var(--brass) center / 200px;
+}
+.equipment-tool[aria-pressed="true"] small { color: #ffe8b4; }
+.equipment-tool[aria-pressed="true"]::after {
+    content: "✓"; display: grid; place-items: center; flex: 0 0 1.25rem; height: 1.25rem;
+    margin-inline-start: auto; border-radius: 50%; background: #ffdb8a; color: #26190e;
+    font: bold .8rem/1 system-ui, sans-serif;
 }
 .pirate-card {
     border-color: #8a7054;
@@ -314,10 +317,10 @@ h1, h2, h3, .port-shop h3, .station-summary h3 {
     }
     .game-shell:has(.battle-panel) :is(.masthead, .music-player) { margin-block-end: .45rem; }
     .game-shell:has(.battle-panel) .masthead { padding-block: .3rem; }
-    .game-shell:has(.battle-panel) .brand h1 { font-size: clamp(1.3rem, 3vw, 2.15rem); }
-    .game-shell:has(.battle-panel) .brand-mark { width: 2.15rem; }
+    .game-shell:has(.battle-panel) .brand img { width: clamp(12rem, 27vw, 18rem); }
     .battle-panel { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; }
-    .battlefield { height: 100%; }
+    .battle-stage { container-type: size; }
+    .arena { width: min(100%, calc(100cqh * var(--arena-width) / var(--arena-height))); }
 }
 .battle-result {
     width: min(100%, 35rem); margin-inline: auto; padding: clamp(.9rem, 3vw, 1.65rem);
@@ -373,7 +376,6 @@ h1, h2, h3, .port-shop h3, .station-summary h3 {
 }
 @media (max-width: 530px) {
     .masthead { padding-inline: .75rem; }
-    .brand-mark { width: 2.65rem; }
     .metrics { gap: .45rem; }
     .metrics div { min-width: 0; padding-left: .5rem; }
     .chart-actions { align-items: center; gap: .4rem; }
